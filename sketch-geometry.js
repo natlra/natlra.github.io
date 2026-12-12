@@ -70,6 +70,7 @@ export function reflection(s,a,b) {
 }
 export function validShape(s) {
   if(!s.points.every(p=>p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e7)))return false;
+  if(s.kind==="Point")return s.points.length===1&&!s.closed&&!s.infinite;
   if(s.kind==="Text")return s.points.length===1&&Array.isArray(s.outline)&&s.outline.length>0&&s.outline.every(c=>
     ["M","L","Q","C","Z"].includes(c.type)&&Object.entries(c).every(([k,v])=>k==="type"||["x","y","x1","y1","x2","y2"].includes(k)&&Number.isFinite(v)&&Math.abs(v)<=1e7));
   const n=s.points.length;
@@ -112,6 +113,25 @@ export function removePart(s,vertex,edge) {
   if(s.closed)return [fragment([...pairs.slice(edge+1),...pairs.slice(0,edge+1)],false,s.id)];
   return [pairs.slice(0,edge+1),pairs.slice(edge+1)].filter(points=>points.length>=2)
     .map((points,i)=>fragment(points,false,i?uuid():s.id));
+}
+
+export function trimSegment(shape,edge,first,second) {
+  const segment=segments(shape)[edge];
+  if(!segment||shape.infinite||shape.kind==="Ruler")return null;
+  const [a,b]=segment, projected=[first,second].map(p=>nearestSegment(p,a,b));
+  const [start,end]=projected.sort((p,q)=>dist(p,a)-dist(q,a));
+  const minimum=.005;
+  if(dist(start,end)<=minimum)return null;
+
+  const vertices=shapePoints(shape).map((point,i)=>({point,id:shape.vertices[i]}));
+  const left=vertices.slice(0,edge+1), right=vertices.slice(edge+1);
+  const before=dist(a,start)>minimum?[{point:start,id:uuid()}]:[];
+  const after=dist(end,b)>minimum?[{point:end,id:uuid()}]:[];
+  const fragments=shape.closed?[[...after,...right,...left,...before]]:[[...left,...before],[...after,...right]];
+  return fragments.filter(part=>part.length>1).map((part,i)=>{
+    const kind=shape.kind==="Construction"?"Construction":part.length===2?"Line":"Polyline";
+    return makeShape(kind,part.map(v=>v.point),{id:i?uuid():shape.id,vertices:part.map(v=>v.id)});
+  });
 }
 
 export function parseValue(input, defaultUnit) {

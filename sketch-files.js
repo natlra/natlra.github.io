@@ -1,5 +1,5 @@
 import {add,sub,times,dist,dot,cross,length,mid,arc,atArc,boxShape,shapePoints,segments,splines,nearestSegment,
-  intersection,makeShape,validShape,dimensions,dimensionPoints,offsetGeometry,labelFor,resolve,rounded} from "./sketch-geometry.js?v=2";
+  intersection,makeShape,validShape,dimensions,dimensionPoints,offsetGeometry,labelFor,resolve,rounded} from "./sketch-geometry.js?v=3";
 import {readImage,zip,saveBlob} from "./web-codecs.js";
 
 const f=n=>Number(n.toFixed(10)).toString();
@@ -69,7 +69,7 @@ export function bounds(shapes) {
   }
   return Number.isFinite(limits[0])?limits:[0,0,1,1];
 }
-export const exported=project=>project.shapes.filter(s=>!["Construction","Ruler"].includes(s.kind));
+export const exported=project=>project.shapes.filter(s=>!["Construction","Ruler","Point"].includes(s.kind));
 
 export function marks(project,size) {
   const result=[];

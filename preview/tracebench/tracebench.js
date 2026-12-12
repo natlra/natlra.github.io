@@ -1,19 +1,19 @@
-import {add,sub,times,dist,cross,arc,segments,shapePoints,makeShape,validShape,nearestSegment,reflection,
-  moveVertex,removePart,parseValue,resolve,edgeRef,axisRef,refEqual,pointRef,branchFor,measured,labelFor,relations,dimensions,
+import {add,sub,times,dist,cross,arc,segments,shapePoints,makeShape,validShape,nearestSegment,intersection,reflection,
+  moveVertex,removePart,trimSegment,parseValue,resolve,edgeRef,axisRef,refEqual,pointRef,branchFor,measured,labelFor,relations,dimensions,
   dimensionPoints,seedAxisRelation,solve,
-  perUnit,measurement,rounded} from "./sketch-geometry.js?v=2";
-import {svgExport,dxfExport,exported,readProject,saveProject} from "./sketch-files.js?v=2";
-import {SketchView} from "./sketch-view.js?v=2";
+  perUnit,measurement,rounded} from "./sketch-geometry.js?v=3";
+import {svgExport,dxfExport,exported,readProject,saveProject} from "./sketch-files.js?v=3";
+import {SketchView} from "./sketch-view.js?v=3";
 import {readImage,readHeif,readPdf,rasterPdf,fontOutline,saveBlob} from "./web-codecs.js";
 
 const $=id=>document.getElementById(id), canvas=$("drawing"), view=new SketchView(canvas);
 const keys={v:"Select",c:"Calibrate",m:"Ruler",l:"Line",r:"Rectangle",q:"Square",o:"Circle",a:"Arc",s:"Spline",
-  p:"Origin",i:"Mirror",t:"Relations",d:"Smart Dimension",x:"Text"};
+  n:"Point",k:"Trim",p:"Origin",i:"Mirror",t:"Relations",d:"Smart Dimension",x:"Text"};
 const names={FixPoint:"Fix point",Length:"Aligned",Width:"Horizontal",Height:"Vertical",Offset:"Distance between",
   HorizontalAngle:"Horizontal angle"};
 const starter=()=>({origin:[0,0],scale:0,units:"mm",opacity:80,name:"",shapes:[],constraints:[]});
 let project=starter(), image=null, tool="Select", dirty=false, working=false, hover=null, pending=[], pick=[], choiceAxis=false,
-  textTemplate=null, textJob=0, relocating=null, drag=null, panning=null, space=false, previewProject=null;
+  textTemplate=null, textJob=0, relocating=null, drag=null, panning=null, space=false, previewProject=null, trimTarget=null;
 let selection=new Set();
 const undo=[],redo=[];
 const mode=()=> $("dimension").value;
@@ -33,14 +33,16 @@ for(const [key,name] of Object.entries(keys)){
 
 function draw() {
   const draft=hover?draftShape(hover):null;
-  view.render(project,image,{...controls(),tool,selected:selection,pending,refs:pick,draft,
+  const edge=trimEdge(), trim=edge?{edge,start:pending[0],end:hover?trimPoint(hover,edge):null}:null;
+  view.render(project,image,{...controls(),tool,selected:selection,pending:trim?[]:pending,refs:pick,draft,trim,
     previewProject,axis:choiceAxis&&hover?mirrorAxis(hover):null});
   $("coordinates").textContent=hover?view.info(project,hover):rounded(view.zoom*100)+"%";
   const readout=$("measurement");
   if(hover&&tool==="Smart Dimension"&&ready()){
     const dim=dimensionAt(hover);
     readout.textContent=dim?labelFor(dim,project).replace(/^\(|\)$/g,""):"";
-  }else readout.textContent=hover&&pending.length===1&&["Line","Ruler","Calibrate","Circle"].includes(tool)?
+  }else if(trim?.start&&trim.end)readout.textContent=measurement(dist(trim.start,trim.end),project.scale,project.units);
+  else readout.textContent=hover&&pending.length===1&&["Line","Ruler","Calibrate","Circle"].includes(tool)?
     measurement(dist(hover,pending[0]),project.scale,project.units):"";
 }
 function refresh(){
@@ -96,6 +98,11 @@ function instructions(){
   if(tool==="Calibrate")return pending.length?"Click the other end of the known distance.":"Click the first end of a known distance.";
   if(tool==="Select")return "Click to select. Ctrl adds objects. Right-click to edit.";
   if(tool==="Origin")return "Click the new zero for the grid and DXF.";
+  if(tool==="Point")return "Click to place a reference point. You can snap to it and use it in dimensions.";
+  if(tool==="Trim"){
+    if(!trimTarget)return "Click a finite straight segment to trim.";
+    return pending.length?"Click the second cut point to remove the dashed span.":"Click the first cut point on the highlighted segment.";
+  }
   if(tool==="Circle")return pending.length?"Click the circumference.":"Click the center.";
   if(["Rectangle","Square"].includes(tool))return pending.length?"Click the opposite corner.":"Click the first corner.";
   if(tool==="Arc")return ["Click the start point.","Click a point along the arc.","Click the end point."][pending.length];
@@ -129,7 +136,9 @@ function restore(from,to){
   if(!from.length||working)return;
   stash(to);({project,image}=from.pop());dirty=true;selection.clear();clearAction();refresh();
 }
-function clearAction(){pending=[];pick=[];choiceAxis=false;relocating=null;drag=null;panning=null;previewProject=null;closeMenu();}
+function clearAction(){
+  pending=[];pick=[];choiceAxis=false;relocating=null;drag=null;panning=null;previewProject=null;trimTarget=null;closeMenu();
+}
 function selectTool(next){
   clearAction();tool=next;
   if(next==="Mirror")choiceAxis=project.shapes.some(s=>selection.has(s.id)&&s.kind!=="Ruler"&&s.kind!=="Construction");
@@ -141,11 +150,13 @@ function setProject(next,raster){
   selectTool(raster&&!next.scale?"Calibrate":"Select");view.fit(project,image);draw();
 }
 function draftShape(p){
+  if(tool==="Trim")return null;
   if(relocating){
     const shape=project.shapes.find(s=>s.id===relocating.id);
     if(shape){const moved=transformTarget(shape,relocating,p);return validShape(moved)?moved:null;}
   }
   if(tool==="Text"&&textTemplate)return {...textTemplate,points:[p]};
+  if(tool==="Point")return makeShape("Point",[p]);
   if(!pending.length||dist(p,pending.at(-1))<.005)return null;
   if(tool==="Calibrate")return makeShape("Line",[pending[0],p]);
   if(tool==="Arc"&&pending.length===1)return makeShape("Line",[pending[0],p]);
@@ -162,7 +173,7 @@ function addShape(shape){
   const next=structuredClone(project);next.shapes.push(shape);selection=new Set([shape.id]);pending=[];apply(next);return true;
 }
 function placement(p,event){
-  if(["Select","Relations","Smart Dimension","Mirror"].includes(tool)&&!relocating)return p;
+  if(["Select","Relations","Smart Dimension","Mirror","Trim"].includes(tool)&&!relocating)return p;
   const q=view.snap(project,p,controls(),relocating?.id);
   if(pending.length!==1)return q;
   const a=pending[0],v=sub(q,a);
@@ -515,8 +526,57 @@ function deleteGeometry(id,target){
   if(index<0)return;
   const fragments=target?removePart(next.shapes[index],target.vertex,target.edge):[];
   next.shapes.splice(index,1,...fragments);
-  const n=next.constraints.length;prune(next);pick=[];previewProject=null;apply(next);
+  const n=next.constraints.length;prune(next);clearAction();apply(next);
   if(n>next.constraints.length)notice("Removed the geometry and its attached constraints.");
+}
+function trimEdge(){
+  if(!trimTarget)return null;
+  const shape=project.shapes.find(s=>s.id===trimTarget.id);
+  return shape?segments(shape)[trimTarget.edge]:null;
+}
+function trimPoint(p,edge){
+  const projected=nearestSegment(p,...edge), tolerance=9/view.zoom;
+  if(dist(p,projected)>tolerance)return null;
+  const state=controls(), snapped=view.snap(project,p,state);
+  let best=projected, distance=tolerance;
+  function tryBoundary(q){
+    const offset=dist(p,q);
+    if(offset<distance&&dist(q,nearestSegment(q,...edge))<1e-7){best=q;distance=offset;}
+  }
+  if(snapped!==p)tryBoundary(snapped);
+  if(state.snap){
+    function tryIntersection([a,b,infinite]){
+      const q=intersection(...edge,a,b);
+      if(q&&dist(q,nearestSegment(q,a,b,infinite))<1e-7)tryBoundary(q);
+    }
+    for(const guide of view.axes(project,state.guides))tryIntersection(guide);
+    for(const shape of project.shapes){
+      if(shape.kind==="Construction"||shape.kind==="Ruler")continue;
+      for(const segment of segments(shape))tryIntersection(segment);
+    }
+  }
+  return best;
+}
+function trimClick(p){
+  const edge=trimEdge();
+  if(!edge){
+    const hit=view.locate(project,p,false,$("guides").checked,s=>!s.infinite&&s.kind!=="Ruler"&&segments(s).length>0);
+    if(!hit){notice("Choose a finite straight segment.");return;}
+    trimTarget={id:hit.shape.id,edge:hit.edge};
+    refresh();return;
+  }
+  const point=trimPoint(p,edge);
+  if(!point){notice("Click a cut point on the highlighted segment.");return;}
+  if(!pending.length){pending=[point];refresh();return;}
+  const index=project.shapes.findIndex(s=>s.id===trimTarget.id);
+  const parts=trimSegment(project.shapes[index],trimTarget.edge,pending[0],point);
+  if(!parts){notice("Choose two distinct cut points.");return;}
+  const next=structuredClone(project);
+  next.shapes.splice(index,1,...parts);
+  prune(next);
+  const removed=project.constraints.length-next.constraints.length;
+  clearAction();apply(next);
+  notice(removed?"Trimmed the segment and removed its invalidated sketch constraints.":"Trimmed the segment.");
 }
 function transformTarget(shape,target,p){
   if(target.vertex>=0)return moveVertex(shape,target.vertex,p);
@@ -590,6 +650,8 @@ function clickCanvas(p,event){
     relocating=null;apply(solved);return;
   }
   if(tool==="Origin"){originAt(p);return;}
+  if(tool==="Point"){addShape(makeShape("Point",[p]));return;}
+  if(tool==="Trim"){trimClick(p);return;}
   if(tool==="Mirror"){mirrorClick(p);return;}
   if(tool==="Relations"||tool==="Smart Dimension"){
     const label=tool==="Smart Dimension"&&pick.length===0?view.dimensionAt(view.eventPoint(event)):null;
@@ -663,7 +725,7 @@ canvas.addEventListener("contextmenu",e=>{
   e.preventDefault();
   const local=view.eventPoint(e);
   if(view.dimensionAt(local)){clearAction();contextAt(view.world(local),local);return;}
-  if(pending.length||pick.length||relocating){if(tool==="Spline"&&pending.length>=2)finish();else {clearAction();refresh();}return;}
+  if(pending.length||pick.length||relocating||trimTarget){if(tool==="Spline"&&pending.length>=2)finish();else {clearAction();refresh();}return;}
   contextAt(view.world(local),local);
 });
 canvas.addEventListener("wheel",e=>{
@@ -681,7 +743,7 @@ document.addEventListener("keydown",e=>{
   else if(key==="escape"){clearAction();refresh();}
   else if(key==="backspace"&&(pending.length||pick.length)){e.preventDefault();if(pending.length)pending.pop();else pick.pop();refresh();}
   else if(key==="delete"&&selection.size){
-    const next=structuredClone(project);next.shapes=next.shapes.filter(s=>!selection.has(s.id));prune(next);apply(next);
+    const next=structuredClone(project);next.shapes=next.shapes.filter(s=>!selection.has(s.id));prune(next);clearAction();apply(next);
   }else if(key==="f"){view.fit(project,image);draw();}
   else if(key==="g"){$("line-type").value="Construction";selectTool("Line");}
   else if(keys[key])selectTool(keys[key]);

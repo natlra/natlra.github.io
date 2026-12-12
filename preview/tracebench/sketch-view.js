@@ -1,6 +1,6 @@
 import {add,sub,times,dist,length,dot,arc,shapePoints,segments,splines,nearestSegment,intersection,rounded,
-  perUnit,resolve,dimensions} from "./sketch-geometry.js?v=2";
-import {bounds,outlinePath,marks} from "./sketch-files.js?v=2";
+  perUnit,resolve,dimensions} from "./sketch-geometry.js?v=3";
+import {bounds,outlinePath,marks} from "./sketch-files.js?v=3";
 
 const point=(path,method,p)=>path[method](...p);
 export function pathFor(shape){
@@ -96,6 +96,10 @@ export class SketchView {
     if(nearest)return nearest;
     this.hit.lineWidth=radius*2;
     for(const s of shapes){
+      if(s.kind==="Point"){
+        if(dist(s.points[0],p)<radius)return {shape:s,vertex:0,edge:-1};
+        continue;
+      }
       const edges=segments(s);
       if(edges.length){
         for(let i=0;i<edges.length;i++)if(dist(nearestSegment(p,...edges[i],s.infinite),p)<radius)return {shape:s,vertex:-1,edge:i};
@@ -129,6 +133,7 @@ export class SketchView {
     }
     const worldSize=1/this.zoom, center=this.world([width/2,height/2]), radius=Math.hypot(width,height)*worldSize;
     const line=(a,b)=>{g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();};
+    const ring=(p,r)=>{g.beginPath();g.arc(...p,r*worldSize,0,Math.PI*2);g.stroke();};
     const axis=(a,b,infinite)=>{
       if(!infinite){line(a,b);return;}
       const direction=sub(b,a), n=length(direction);
@@ -145,6 +150,13 @@ export class SketchView {
     const drawShape=(s,preview=false)=>{
       if(s.kind==="Construction"&&!state.guides&&!preview)return;
       const selected=state.selected.has(s.id), dash=s.kind==="Construction"||preview||s.kind==="Ruler";
+      if(s.kind==="Point"){
+        const p=s.points[0];
+        g.strokeStyle="#181818";g.lineWidth=4*worldSize;ring(p,3.5);
+        g.strokeStyle=selected?"#fff":"#ddd";g.lineWidth=1.6*worldSize;ring(p,3.5);
+        if(selected)ring(p,6);
+        return;
+      }
       const path=pathFor(s);
       g.lineWidth=(selected?2.6:1.55)*worldSize;g.strokeStyle=selected?"#fff":preview?"#d6d6d6":"#f0f0f0";
       g.setLineDash(dash?[5*worldSize,4*worldSize]:[]);
@@ -158,6 +170,18 @@ export class SketchView {
     };
     for(const s of visible.shapes)drawShape(s);
     if(state.draft)drawShape(state.draft,true);
+    if(state.trim){
+      const {edge,start,end}=state.trim;
+      g.strokeStyle="#eee";g.lineWidth=3*worldSize;line(...edge);
+      if(start&&end){
+        g.strokeStyle="#181818";g.lineWidth=5*worldSize;line(start,end);
+        g.strokeStyle="#eee";g.lineWidth=1.5*worldSize;g.setLineDash([3*worldSize,4*worldSize]);
+        line(start,end);g.setLineDash([]);
+      }
+      g.strokeStyle="#fff";g.lineWidth=1.5*worldSize;
+      if(start)ring(start,5);
+      if(end)ring(end,5);
+    }
     if(state.pending.length){
       g.strokeStyle="#ddd";g.lineWidth=worldSize;
       for(const q of state.pending){g.beginPath();g.arc(...q,3*worldSize,0,Math.PI*2);g.stroke();}
@@ -169,7 +193,7 @@ export class SketchView {
       if(v.part==="Segment")axis(v.a,v.b,v.infinite);
       else{g.beginPath();g.arc(...v.a,v.part==="Round"?v.r:4*worldSize,0,Math.PI*2);g.stroke();}
     }
-    for(const s of visible.shapes.filter(s=>state.selected.has(s.id)&&s.kind!=="Text")){
+    for(const s of visible.shapes.filter(s=>state.selected.has(s.id)&&!["Text","Point"].includes(s.kind))){
       g.fillStyle="#1d1d1d";g.strokeStyle="#fff";g.lineWidth=worldSize;
       for(const p of shapePoints(s)){const [x,y]=p;g.fillRect(x-3*worldSize,y-3*worldSize,6*worldSize,6*worldSize);
         g.strokeRect(x-3*worldSize,y-3*worldSize,6*worldSize,6*worldSize);}
