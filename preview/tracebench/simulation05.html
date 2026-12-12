@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>PDF Combiner</title>
+<link rel="stylesheet" href="toolkit.css">
+<script type="module" src="pdf-combiner.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="nav"><h1>PDF Combiner</h1><a href="./">TraceBench</a><a href="../../index.html">Portfolio</a></div>
+  <div class="actions"><button id="add" type="button">Add PDFs</button><button id="merge" class="primary" type="button" disabled>Preview merged PDF</button><button id="download" type="button" disabled>Download PDF</button></div>
+</header>
+<main class="pdf-page">
+  <div class="pdf-body">
+    <section class="panel" aria-labelledby="documents">
+      <h2 id="documents">Documents in order</h2>
+      <div id="drop" class="drop">Drop PDFs here. Drag the preview cards to change the order.</div>
+      <ol id="list" class="pdf-list"></ol>
+    </section>
+    <section class="panel" aria-labelledby="preview-heading">
+      <h2 id="preview-heading">Merged preview</h2>
+      <div id="paging" class="row" hidden>
+        <button id="prev" type="button">Previous</button><output id="page" aria-live="polite"></output><button id="next" type="button">Next</button>
+      </div>
+      <div id="preview" class="preview-sheet"><p class="fine">Add two PDFs to preview the combined document.</p></div>
+    </section>
+  </div>
+  <p id="status" class="pdf-status" role="status"></p>
+</main>
+<input id="files" type="file" accept=".pdf,application/pdf" multiple hidden>
+</body>
+</html>
