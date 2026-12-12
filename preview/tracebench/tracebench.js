@@ -25,7 +25,7 @@ const projectName=()=> (project.name||"tracebench").replace(/\.[^.]+$/,"").repla
 const el=(tag,text)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;return element;};
 function button(text,action){const e=el("button",text);e.type="button";e.addEventListener("click",action);return e;}
 function option(select,value,text=value){const item=el("option",text);item.value=value;select.append(item);}
-for(const value of relations)option($("relation"),value,names[value]??value);
+for(const value of [...relations,"Angle"])option($("relation"),value,names[value]??value);
 for(const value of ["Auto",...dimensions,"HorizontalAngle"])option($("dimension"),value,names[value]??value);
 for(const [key,name] of Object.entries(keys)){
   const b=button(name,()=>selectTool(name));b.dataset.tool=name;b.title=name+" ("+key.toUpperCase()+")";$("tools").append(b);
@@ -112,6 +112,7 @@ function instructions(){
   }
   if(tool==="Relations"){
     if(relation()==="FixPoint")return "Click the point to lock.";
+    if(relation()==="Angle")return pick.length?"Click the second segment or guide.":"Click a segment, construction line, or origin axis.";
     if(["Coincident","Midpoint"].includes(relation()))return pick.length?"Click the geometry to attach to.":"Click a point or the origin.";
     if(["Coradial","Tangent"].includes(relation()))return pick.length?"Click the second curve or eligible line.":"Click a circle or arc.";
     return pick.length?"Click the second target.":"Click a straight segment or an eligible point.";
@@ -185,7 +186,6 @@ function dismissDialog(accepted=false){
 $("dialog-form").addEventListener("submit",event=>{
   event.preventDefault();
   if(!promptAction)return;
-  if(event.submitter?.value==="cancel"){dismissDialog();return;}
   try{
     if(promptAction.onAccept())dismissDialog(true);
   }catch(error){
@@ -193,6 +193,7 @@ $("dialog-form").addEventListener("submit",event=>{
     const p=el("p",error.message);p.id="field-error";p.className="fine";p.setAttribute("role","alert");$("dialog-content").append(p);
   }
 });
+$("dialog-cancel").addEventListener("click",()=>dismissDialog());
 dialog.addEventListener("cancel",event=>{
   event.preventDefault();dismissDialog();
 });
@@ -288,6 +289,9 @@ function loadSample(){
   setProject(next,plate);notice("Sample plate · the marked width is 72 mm.");
 }
 
+function picksAxes(){
+  return tool==="Smart Dimension"||tool==="Relations"&&relation()==="Angle";
+}
 function eligible(ref){
   if(pick.some(r=>refEqual(ref,r)))return false;
   const g=resolve(project,ref);
@@ -300,7 +304,7 @@ function eligible(ref){
     if(!first&&pick[0].part==="Round")return false;
     return point||line||first&&mode()==="Auto"&&round;
   }
-  if(ref.part==="Axis")return false;
+  if(ref.part==="Axis"&&!picksAxes())return false;
   switch(relation()){
     case "Horizontal":case "Vertical":return point||first&&line;
     case "Coincident":return !first||point;
@@ -334,7 +338,7 @@ function pickReference(world){
       if(eligible(ref)&&dist(world,nearestSegment(world,...edges[i],s.infinite))<radius)return ref;
     }
   }
-  if($("guides").checked&&tool==="Smart Dimension"){
+  if($("guides").checked&&picksAxes()){
     let nearest=null, distance=radius;
     for(const name of ["X","Y"]){
       const ref=axisRef(name);
@@ -400,7 +404,8 @@ async function editDimension(c){
   const defaultUnit=angle?"deg":project.scale>0?project.units:"px";units.value=defaultUnit;
   const initial=angle||!project.scale?current:current*perUnit(project.scale,project.units);
   const input=textInput(!c.driven&&c.expression?c.expression:String(Number(initial.toPrecision(10))));
-  await ask((names[c.kind]??c.kind)+" dimension",[el("p","Current measurement "+labelFor(c,project,g)),field("Value or expression",input),
+  input.autofocus=true;
+  const submitted=ask((names[c.kind]??c.kind)+" dimension",[el("p","Current measurement "+labelFor(c,project,g)),field("Value or expression",input),
     field("Units",units)],"Set dimension",()=>{
       const {value,unit}=parseValue(input.value,units.value);
       if(angle&&(unit!=="deg"||value>=180))throw new Error("Enter an angle between 0 and 180 degrees.");
@@ -409,6 +414,8 @@ async function editDimension(c){
       commitConstraint({...c,driven:false,value:value*(unit==="in"?25.4:1),unit:unit==="in"?"mm":unit,expression});
       return true;
     });
+  input.select();
+  await submitted;
   canvas.focus({preventScroll:true});
 }
 function chooseConstraint(p){
@@ -428,8 +435,14 @@ function chooseConstraint(p){
   pick.push(hit);
   const kind=relation();
   if(tool==="Relations"&&(pick.length===2||kind==="FixPoint"||["Horizontal","Vertical"].includes(kind)&&hit.part==="Segment")){
-    const c=newConstraint(kind,pick,p);pick=[];
-    try{commitConstraint(c);}catch(error){notice(error.message);}
+    const place=kind==="Angle"?add(p,times([24,-18],1/view.zoom)):p;
+    const c=newConstraint(kind,pick,place);pick=[];
+    if(kind==="Angle"){
+      const existing=project.constraints.find(item=>item.kind===kind&&!item.driven&&sameTargets(item,c));
+      void editDimension(existing??c);
+    }else{
+      try{commitConstraint(c);}catch(error){notice(error.message);}
+    }
   }
   refresh();
 }
@@ -626,6 +639,7 @@ canvas.addEventListener("pointerdown",e=>{
     refresh();return;
   }
   hover=placement(world,e);clickCanvas(hover,e);
+  if(dialog.open)e.preventDefault();
 });
 canvas.addEventListener("pointermove",e=>{
   const local=view.eventPoint(e), world=view.world(local);

@@ -1,154 +1,77 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Text to SVG Converter</title>
-    <style>
-        body { 
-            display: flex; 
-            flex-direction: column;
-            align-items: center;
-            height: 100vh; 
-            margin: 0; 
-            background-color: #2c3e50; /* Dark Grey */
-            color: white;
-            font-family: Arial, sans-serif;
-            overflow: hidden;
-        }
-        .header {
-            width: 100%;
-            text-align: center;
-            padding: 20px;
-            background-color: #34495e;
-            font-size: 24px;
-            font-weight: bold;
-        }
-        .main-container {
-            display: flex;
-            width: 100%;
-            height: 100%;
-        }
-        .content {
-            margin-left: 200px; /* Align perfectly with navbar */
-            padding: 20px;
-            width: calc(100% - 200px);
-            background-color: #2c3e50; /* Match body background */
-            height: 100vh;
-            box-sizing: border-box;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-        }
-        #svgContainer {
-            margin-top: 20px;
-            background-color: #34495e; /* Dark Grey */
-            display: inline-block;
-            padding: 10px;
-            border: none;
-        }
-        label, h2 { 
-            color: white; 
-        }
-        input, select, button { 
-            margin-bottom: 10px; 
-            background-color: #7f8c8d; /* Lighter Grey */
-            border: none;
-            color: white;
-        }
-        /* Vertical Navbar styles */
-        .navbar {
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-            background-color: #34495e; /* Dark Grey */
-            padding: 10px;
-            height: 100vh;
-            width: 200px;
-            position: fixed;
-            top: 0;
-            left: 0;
-            box-sizing: border-box;
-        }
-        .navbar .menu-item {
-            color: white;
-            padding: 10px 20px;
-            cursor: pointer;
-            margin: 5px 0;
-            border-radius: 5px;
-            text-align: center;
-            background-color: #2c3e50; /* Dark Grey */
-        }
-        .navbar .menu-item:hover {
-            background-color: #7f8c8d; /* Lighter Grey */
-        }
-        .navbar .active {
-            background-color: #7f8c8d; /* Lighter Grey */
-        }
-        .navbar .back-button {
-            margin-top: auto;
-            background-color: #16a085;
-            color: white;
-            text-align: center;
-        }
-        .navbar .back-button:hover {
-            background-color: #1abc9c;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TraceBench</title>
+<link rel="stylesheet" href="toolkit.css">
+<script type="module" src="tracebench.js?v=3"></script>
 </head>
-<body>
-    <div class="header">Text to SVG Converter</div>
-    <div class="main-container">
-        <div class="navbar">
-            <div class="menu-item" onclick="window.location.href='simulation01.html'">Water Particle Simulation</div>
-            <div class="menu-item" onclick="window.location.href='simulation02.html'">G-code Visualizer</div>
-            <div class="menu-item" onclick="window.location.href='simulation03.html'">2D Projectile Motion</div>
-            <div class="menu-item active" onclick="window.location.href='simulation04.html'">Text to SVG</div>
-            <div class="menu-item" onclick="window.location.href='simulation05.html'">PDF Combiner</div>
-            <div class="menu-item back-button" onclick="window.location.href='index.html'">Back to Home</div>
-        </div>
-        <div class="content">
-            <input type="text" id="textInput" maxlength="50" placeholder="Enter text (max 50 chars)">
-            <select id="fontSelect">
-                <option value="Arial">Arial</option>
-                <option value="Times New Roman">Times New Roman</option>
-                <option value="Courier New">Courier New</option>
-                <option value="Verdana">Verdana</option>
-                <option value="Georgia">Georgia</option>
-            </select>
-            <button onclick="generateSVG()">Convert to SVG</button>
-            <button onclick="downloadSVG()">Download SVG</button>
-            <div id="svgContainer"></div>
-        </div>
-    </div>
-    <script>
-        function generateSVG() {
-            const text = document.getElementById('textInput').value;
-            const font = document.getElementById('fontSelect').value;
-            if (!text) return;
-            
-            const svg = `<svg width="400" height="100" xmlns="http://www.w3.org/2000/svg">
-                <text x="10" y="50" font-family="${font}" font-size="40" fill="white">${text}</text>
-            </svg>`;
-            
-            document.getElementById('svgContainer').innerHTML = svg;
-        }
-
-        function downloadSVG() {
-            const svgContent = document.getElementById('svgContainer').innerHTML;
-            if (!svgContent) return;
-            
-            const blob = new Blob([svgContent], { type: 'image/svg+xml' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'text.svg';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        }
-    </script>
+<body class="trace-page">
+<header class="top">
+  <div class="nav"><h1>TraceBench</h1><a href="simulation05.html">PDF Combiner</a><a href="index.html">Portfolio</a></div>
+  <div class="actions">
+    <button id="import" class="primary" type="button">Import reference</button>
+    <button id="open-project" type="button">Open project</button>
+    <button id="save" type="button">Save project</button>
+    <button id="export" type="button">Export</button>
+  </div>
+</header>
+<div class="command">
+  <button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
+  <button id="fit" type="button">Fit view</button><button id="sample" type="button">Try sample</button>
+  <label><input type="checkbox" id="grid" checked> Grid</label>
+  <label><input type="checkbox" id="snap" checked> Snap points</label>
+  <label><input type="checkbox" id="snap-grid"> Snap grid</label>
+  <label><input type="checkbox" id="guides" checked> Guides</label>
+</div>
+<main class="workbench">
+  <nav id="tools" class="rail" aria-label="Drawing tools"></nav>
+  <div class="board" id="board">
+    <canvas id="drawing" tabindex="0" aria-label="TraceBench sketch canvas. Wheel zooms. Middle drag or Space plus drag pans."></canvas>
+    <div class="empty" id="empty"><strong>Import an image to trace</strong><span class="fine">Drop a photo, PDF, SVG, or saved project onto the grid.</span></div>
+    <div id="sketch-menu" class="tool-menu" hidden></div>
+  </div>
+  <aside class="inspector" aria-label="Inspector">
+    <section>
+      <h2>Reference</h2>
+      <p id="filename">No reference loaded</p>
+      <label class="panel-field">Image opacity<input type="range" id="opacity" min="0" max="100" value="80"></label>
+      <div class="row"><label for="units">Units</label><select id="units"><option value="mm">mm</option><option value="in">in</option></select></div>
+      <output id="scale"></output>
+    </section>
+    <section>
+      <h2 id="current-tool">Select</h2>
+      <p id="instruction"></p>
+      <output id="measurement"></output>
+      <button id="finish" type="button" hidden>Finish</button>
+      <div id="line-settings" hidden class="panel-field">
+        <label for="line-type">Line type</label>
+        <select id="line-type"><option value="Line">Sketch line</option><option value="Construction">Construction</option></select>
+        <label><input id="infinite" type="checkbox"> Infinite length</label>
+      </div>
+      <label id="relation-settings" class="panel-field" hidden>Relation<select id="relation"></select></label>
+      <div id="dimension-settings" class="panel-field" hidden>
+        <select id="dimension" aria-label="Dimension type"></select>
+        <label><input id="reference-dimension" type="checkbox"> Reference</label>
+      </div>
+      <div id="text-settings" class="panel-field" hidden>
+        <label for="text-value">Text</label><input id="text-value" type="text" value="TraceBench" maxlength="180">
+        <label for="text-height">Height in current units</label><input id="text-height" type="text" value="12">
+        <label for="font-file">Font file (optional)</label><input id="font-file" type="file" accept=".ttf,.otf,.woff">
+      </div>
+    </section>
+    <section>
+      <h2>Objects</h2>
+      <ul id="objects" class="object-list"></ul>
+      <p id="selection" class="fine"></p>
+    </section>
+    <button id="constraints" type="button">Sketch constraints</button>
+  </aside>
+</main>
+<footer class="status"><span id="status" role="status">Wheel to zoom · Middle drag or Space + drag to pan</span><output id="coordinates"></output></footer>
+<input id="image-file" type="file" accept="image/*,.heic,.heif,.hif,.pdf,.svg,.tracebench,.json" hidden>
+<input id="project-file" type="file" accept=".tracebench,.json" hidden>
+<dialog id="dialog"><form id="dialog-form" method="dialog"><h2 id="dialog-title"></h2><div id="dialog-content"></div><div class="row"><button type="button" id="dialog-cancel">Cancel</button><button type="submit" class="primary" id="dialog-accept">Apply</button></div></form></dialog>
 </body>
 </html>
