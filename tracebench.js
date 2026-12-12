@@ -67,6 +67,7 @@ function refresh(){
   $("import").disabled=working;$("open-project").disabled=working;
   $("constraints").disabled=!project.constraints.length;
   $("constraints").textContent="Sketch constraints"+(project.constraints.length?" ("+project.constraints.length+")":"");
+  $("delete-selected").disabled=selection.size===0||working;
   const objects=$("objects");objects.replaceChildren();
   project.shapes.forEach((shape,i)=>{
     const row=el("li"), b=button((i+1)+". "+(shape.kind==="Text"?shape.label:shape.infinite?"Infinite guide":shape.kind),event=>{
@@ -529,6 +530,13 @@ function deleteGeometry(id,target){
   const n=next.constraints.length;prune(next);clearAction();apply(next);
   if(n>next.constraints.length)notice("Removed the geometry and its attached constraints.");
 }
+function deleteSelected(){
+  if(!selection.size||working)return;
+  const next=structuredClone(project), count=selection.size;
+  next.shapes=next.shapes.filter(shape=>!selection.has(shape.id));
+  prune(next);clearAction();apply(next);
+  notice(count===1?"Deleted the selected object.":"Deleted "+count+" selected objects.");
+}
 function trimEdge(){
   if(!trimTarget)return null;
   const shape=project.shapes.find(s=>s.id===trimTarget.id);
@@ -743,7 +751,7 @@ document.addEventListener("keydown",e=>{
   else if(key==="escape"){clearAction();refresh();}
   else if(key==="backspace"&&(pending.length||pick.length)){e.preventDefault();if(pending.length)pending.pop();else pick.pop();refresh();}
   else if(key==="delete"&&selection.size){
-    const next=structuredClone(project);next.shapes=next.shapes.filter(s=>!selection.has(s.id));prune(next);clearAction();apply(next);
+    deleteSelected();
   }else if(key==="f"){view.fit(project,image);draw();}
   else if(key==="g"){$("line-type").value="Construction";selectTool("Line");}
   else if(keys[key])selectTool(keys[key]);
@@ -754,6 +762,7 @@ window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.return
 document.addEventListener("pointerdown",e=>{if(!e.target.closest("#sketch-menu")&&e.target!==canvas)closeMenu();});
 
 const uiEvents={
+  "delete-selected":deleteSelected,
   "import":()=> $("image-file").click(),"open-project":()=> $("project-file").click(),
   "save":async()=>{working=true;refresh();try{await saveProject(project,image,projectName());dirty=false;notice("Project saved.");}
     catch(error){notice(error.message);}finally{working=false;refresh();}},

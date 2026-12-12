@@ -42,6 +42,8 @@ input[type=checkbox],input[type=range]{accent-color:#d9d9d9}
 .status output{white-space:nowrap;font-variant-numeric:tabular-nums}
 .object-list{padding:0;margin:0;list-style:none;display:grid;gap:3px;max-height:160px;overflow:auto}
 .object-list button{display:block;width:100%;text-align:left;min-height:27px;font-size:.8rem;padding:4px 7px}
+#delete-selected{margin-top:6px;min-height:36px}
+@media (pointer:coarse){#delete-selected,.object-list button{min-height:44px}}
 .tool-menu{position:absolute;z-index:4;display:grid;gap:3px;min-width:166px;max-width:240px;background:#222;border:1px solid #626262;padding:5px;border-radius:6px;box-shadow:0 8px 25px #0009}
 .tool-menu button{text-align:left}
 dialog{border:1px solid #696969;border-radius:8px;background:#202020;color:var(--ink);padding:17px;max-width:min(420px,calc(100vw - 32px));width:100%}

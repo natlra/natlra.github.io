@@ -4,22 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nathan Abecassis</title>
-    <link rel="stylesheet" href="StyleSheet200blog.css?v=2">
+    <link rel="stylesheet" href="StyleSheet200blog.css?v=3">
 </head>
 <body>
 
 <header class="sticky-header">
-    <h1>Nathan Abecassis</h1>
-    <p>Colorado State University · Mechanical Engineering (B.S.)</p>
+    <div class="site-identity">
+        <h1>Nathan Abecassis</h1>
+        <p>Colorado State University · Mechanical Engineering (B.S.)</p>
+    </div>
+    <nav class="navbar" aria-label="Main navigation">
+        <ul>
+            <li><a href="#featured-posts">Projects</a></li>
+            <li><a href="#simulations">Simulations</a></li>
+            <li><a href="HTMLPersonal Life.html">Personal Life</a></li>
+            <li><a href="HTML2048.html">Mini-Game</a></li>
+        </ul>
+    </nav>
 </header>
-
-<nav class="navbar">
-    <ul>
-        <li><a href="#featured-posts">Projects</a></li>
-        <li><a href="HTMLPersonal Life.html">Personal Life</a></li>
-        <li><a href="HTML2048.html">Mini-Game</a></li>
-    </ul>
-</nav>
 
 <div class="background-image">
     <img src="PXL_20231203_231340750.jpg" alt="Horsetooth">
@@ -80,7 +82,7 @@
     </article>
 
     <!-- TOOLS -->
-    <article class="content-box">
+    <article class="content-box" id="simulations">
         <h2>Simulations and Tools</h2>
         <a href="simulation04.html" class="content-link" aria-label="Open TraceBench">
             <img src="tracebench-preview.png" alt="TraceBench sketch workspace" class="content-image"
@@ -109,20 +111,12 @@
 </footer>
 
 <script>
-    // Smooth scroll to the "Projects" section
-    document.querySelector('.navbar a[href="#featured-posts"]').addEventListener('click', function(e) {
-        e.preventDefault();
-
-        const targetSection = document.querySelector('#featured-posts');
-        const headerHeight = document.querySelector('.sticky-header').offsetHeight;
-
-        const targetPosition = targetSection.offsetTop - headerHeight;
-
-        window.scrollTo({
-            top: targetPosition,
-            behavior: 'smooth'
-        });
-    });
+    const masthead = document.querySelector('.sticky-header');
+    function updateHeaderHeight() {
+        document.documentElement.style.setProperty('--header-height', masthead.offsetHeight + 'px');
+    }
+    updateHeaderHeight();
+    new ResizeObserver(updateHeaderHeight).observe(masthead);
 </script>
 
 </body>
