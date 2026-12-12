@@ -1,0 +1,1535 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Scientific Calculator</title>
+    <style>
+:root {
+    color-scheme: dark;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #151515;
+    color: #f2f2f2;
+    --panel: #232323;
+    --border: #4d4d4d;
+    --key: #363636;
+    --key-edge: #171717;
+    --ink: #323232;
+    --shift: #bebebe;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0;
+    min-height: 100svh;
+    padding: clamp(10px, 4vw, 34px);
+    background:
+        radial-gradient(ellipse at 50% 10%, #393939 0, transparent 64%),
+        repeating-linear-gradient(0deg, #ffffff04 0 1px, transparent 1px 29px),
+        repeating-linear-gradient(90deg, #ffffff04 0 1px, transparent 1px 29px),
+        #151515;
+}
+
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid #d2d2d2;
+    outline-offset: 2px;
+}
+.calculator {
+    width: min(100%, 660px);
+    margin: 0 auto;
+    padding: clamp(12px, 3.4vw, 25px);
+    border: 1px solid var(--border);
+    border-top-color: #6c6c6c;
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 22px 66px #0606069c;
+}
+.heading, .status-line, .tool-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.heading { margin-bottom: 16px; }
+h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-spacing: -.035em; }
+.help {
+    border: 1px solid #737373;
+    border-radius: 50%;
+    width: 30px; height: 30px;
+    background: transparent;
+    color: #e3e3e3;
+}
+.screen {
+    min-height: 172px;
+    border: 1px solid #f1f1f1;
+    border-radius: 8px;
+    padding: 9px 13px 12px;
+    background: linear-gradient(112deg,
+        hsl(0 0% calc(92% - var(--contrast, 0) * 4%)),
+        hsl(0 0% calc(88% - var(--contrast, 0) * 4%)));
+    color: var(--ink);
+    box-shadow: 0 0 0 4px #161616, inset 0 3px 9px #3f3f3f29;
+    font-family: "Cascadia Mono", "Lucida Console", monospace;
+}
+.status-line { padding-bottom: 5px; border-bottom: 1px solid #6b6b6b59; min-height: 25px; font-size: .7rem; font-weight: 700; letter-spacing: .045em; }
+.screen button { color: var(--ink); }
+.status-line button, .tool-heading button { padding: 2px 5px; border: none; border-radius: 3px; background: #54545415; font-size: .75rem; }
+.status-line button:hover, .tool-heading button:hover { background: #5454542c; }
+#home { display: grid; grid-template-rows: 22px 24px 38px 31px; gap: 2px; padding-top: 3px; }
+#home > * { min-width: 0; }
+.previous, .expression, #result { overflow: auto hidden; scrollbar-width: thin; white-space: nowrap; }
+.previous { font-size: .73rem; color: #585858; text-align: right; }
+.expression { align-self: end; font-size: .91rem; }
+#result { text-align: right; font-size: clamp(1.15rem,5vw,1.7rem); font-weight: 750; line-height: 36px; }
+#result.error { font-size: .83rem; color: #353535; }
+.entry { display: flex; gap: 8px; align-items: center; border-top: 1px solid #6b6b6b59; font-size: .95rem; }
+.entry span { color: #545454; }
+.entry input { padding: 3px; width: 100%; border: 0; min-width: 0; background: transparent; color: var(--ink); }
+.entry input:focus-visible { outline-color: #626262; outline-offset: 1px; }
+.entry input::placeholder { color: #6a6a6a; }
+.fraction { display: inline-grid; vertical-align: middle; font-size: .63em; line-height: 1; text-align: center; }
+.fraction span { padding: 1px 4px; }
+.fraction span:first-child { border-bottom: 1px solid currentColor; }
+#tools { height: 124px; display: flex; flex-direction: column; }
+.tool-heading { flex: none; justify-content: flex-start; padding: 4px 0; border-bottom: 1px dotted #6f6f6f60; }
+.tool-heading button { font-size: 1rem; line-height: 1; }
+.tool-heading h2 { margin: 0; font-size: .83rem; }
+#tool-body { overflow: auto; min-height: 0; flex: 1; font-size: .77rem; scrollbar-width: thin; }
+#tool-body p { margin: 6px 0; line-height: 1.45; }
+.menu-item {
+    display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 4px;
+    text-align: left; border: 0; border-bottom: 1px solid #52525229; background: transparent;
+}
+.menu-item:hover, .menu-item.cursor { background: #4d4d4d20; }
+.menu-item small { font-size: .69rem; opacity: .83; text-align: right; }
+.tool-form { display: grid; gap: 5px; padding: 5px 0; }
+.field { display: grid; grid-template-columns: minmax(85px, 1fr) minmax(0,1.35fr); gap: 7px; align-items: center; }
+.field input, .field select, .field textarea {
+    width: 100%; padding: 3px 5px; border: 1px solid #767676; border-radius: 3px;
+    background: #f5f5f5; color: var(--ink);
+}
+.field textarea { resize: vertical; min-height: 44px; }
+.commit { padding: 4px 8px; justify-self: start; border: 1px solid #626262; border-radius: 4px; background: #c5c5c5; }
+.form-error { color: #383838; }
+.result-table { width: 100%; border-collapse: collapse; text-align: right; }
+.result-table th, .result-table td { padding: 3px 5px; border-bottom: 1px solid #4e4e4e30; }
+.result-table th:first-child, .result-table td:first-child { text-align: left; }
+.keypad {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-rows: minmax(44px, auto);
+    gap: 6px 8px;
+    margin-top: 18px;
+}
+.arrows {
+    grid-area: 1 / 4 / span 2 / span 2;
+    display: grid;
+    grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px 7px;
+    border-radius: 8px;
+    border: 1px solid #585858;
+    background: #292929;
+}
+.arrows .key { min-height: 0; padding: 0; }
+.arrows .alt { display: none; }
+.arrows .key:nth-child(1) { grid-area: 2 / 1; }
+.arrows .key:nth-child(2) { grid-area: 1 / 2; }
+.arrows .key:nth-child(3) { grid-area: 3 / 2; }
+.arrows .key:nth-child(4) { grid-area: 2 / 3; }
+.key {
+    display: flex; justify-content: center; align-items: center; flex-direction: column; gap: 1px;
+    min-width: 0; min-height: clamp(34px, 7vw, 46px); padding: 3px 1px;
+    border: 1px solid #575757; border-radius: 6px;
+    background: var(--key); color: #f3f3f3;
+    box-shadow: 0 3px 0 var(--key-edge);
+    line-height: 1.1;
+    font-size: clamp(.67rem, 2.35vw, .92rem);
+    font-weight: 650;
+    touch-action: manipulation;
+}
+.key:hover { filter: brightness(1.15); }
+.key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-edge); }
+.key .alt { font-size: clamp(.47rem,1.7vw,.65rem); color: #d8d8d8; min-height: .75em; font-weight: 650; white-space: nowrap; }
+.key.shift { background: #bebebe; color: #282828; border-color: #d8d8d8; }
+.key.shift[aria-pressed="true"] { outline: 2px solid #d8d8d8; outline-offset: 2px; background: #d5d5d5; }
+.key.digit { background: #dfdfdf; border-color: #f3f3f3; color: #2f2f2f; font-size: 1.06rem; }
+.key.digit .alt { color: #4d4d4d; }
+.key.operator { background: #525252; border-color: #808080; }
+.key.enter { background: #acacac; color: #262626; border-color: #c6c6c6; }
+.key.enter .alt { color: #404040; }
+footer { margin-top: 15px; color: #cccccc; text-align: center; font-size: .69rem; }
+footer span { padding: 0 4px; color: #b9b9b9; }
+footer kbd { font-size: .68rem; color: #f4f4f4; }
+@media (max-width: 410px) {
+    .keypad { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+    <main class="calculator">
+        <header class="heading">
+            <h1>Scientific Calculator</h1>
+            <button type="button" id="help" class="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+        </header>
+        <section class="screen" aria-label="Calculator display">
+            <div class="status-line">
+                <span id="indicators">DEG</span>
+                <button type="button" id="history" title="Browse calculations" aria-label="Calculation history">History <span aria-hidden="true">↑</span></button>
+            </div>
+            <div id="home">
+                <div id="previous" class="previous"></div>
+                <div id="expression" class="expression"></div>
+                <output id="result" aria-live="polite">0</output>
+                <label class="entry"><span aria-hidden="true">›</span><input id="entry" aria-label="Calculate an expression" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0" maxlength="1200"></label>
+            </div>
+            <div id="tools" hidden>
+                <header class="tool-heading"><button id="back" type="button" aria-label="Back">‹</button><h2 id="tool-title"></h2></header>
+                <div id="tool-body"></div>
+            </div>
+        </section>
+        <div id="keypad" class="keypad" aria-label="Calculator keypad"></div>
+        <footer><kbd>Enter</kbd> Calculate <span>·</span> <kbd>↑</kbd> Recall <span>·</span> <kbd>F2</kbd> Shift</footer>
+    </main>
+    <script>
+const Calc = (() => {
+    const fail = message => { throw new Error(message); };
+    const isComplex = x => x !== null && typeof x === "object" && !Array.isArray(x) && "im" in x;
+    const complex = (re, im = 0) => im === 0 ? re : {re, im};
+    const parts = x => isComplex(x) ? [x.re, x.im] : [x, 0];
+    const real = x => typeof x === "number" && Number.isFinite(x) ? x : fail("A real number is required.");
+    const integer = x => Number.isSafeInteger(real(x)) ? x : fail("A whole number is required.");
+    const magnitude = x => Math.hypot(...parts(x));
+    const angleFactor = mode => ({DEG:Math.PI/180,RAD:1,GRAD:Math.PI/200})[mode] ?? 1;
+    const identity = n => Array.from({length:n}, (_, i) => Array.from({length:n}, (_, j) => +(i === j)));
+    const sum = list => list.reduce((s,x) => s+x,0);
+    const gcd = (a,b) => b === 0 ? Math.abs(a) : gcd(b,a%b);
+    const clean = x => Math.abs(x) < 1e-14 ? 0 : x;
+
+    function add(a,b,sign=1) {
+        if(Array.isArray(a)||Array.isArray(b)){
+            if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)fail("Dimensions must match.");
+            return a.map((x,i)=>add(x,b[i],sign));
+        }
+        const [ar,ai]=parts(a),[br,bi]=parts(b);
+        return complex(ar+sign*br,ai+sign*bi);
+    }
+
+    function multiply(a,b) {
+        if(Array.isArray(a)&&Array.isArray(b)){
+            const row=Array.isArray(a[0])?a:[a], column=Array.isArray(b[0])?b:b.map(x=>[x]);
+            if(row[0].length!==column.length)fail("Inner dimensions must match.");
+            const product=row.map(r=>column[0].map((_,j)=>r.reduce((s,x,i)=>add(s,multiply(x,column[i][j])),0)));
+            if(!Array.isArray(a[0]))return Array.isArray(b[0])?product[0]:product[0][0];
+            return Array.isArray(b[0])?product:product.map(r=>r[0]);
+        }
+        if(Array.isArray(a))return a.map(x=>multiply(x,b));
+        if(Array.isArray(b))return b.map(x=>multiply(a,x));
+        const [ar,ai]=parts(a),[br,bi]=parts(b);
+        return complex(ar*br-ai*bi,ar*bi+ai*br);
+    }
+
+    function divide(a,b) {
+        if(Array.isArray(a)&&!Array.isArray(b))return a.map(x=>divide(x,b));
+        if(Array.isArray(b)||Array.isArray(a))fail("Division requires a scalar divisor.");
+        if(!isComplex(b)){
+            if(b===0)fail("Division by zero.");
+            if(!isComplex(a))return a/b;
+            return multiply(a,1/b);
+        }
+        const [br,bi]=parts(b), scale=Math.hypot(br,bi);
+        return divide(multiply(a,complex(br/scale,-bi/scale)),scale);
+    }
+
+    const clog = a => {
+        const [r,i]=parts(a);
+        return complex(Math.log(Math.hypot(r,i)),Math.atan2(i,r));
+    };
+    const cexp = a => {
+        const [r,i]=parts(a), s=Math.exp(r);
+        return complex(s*Math.cos(i),s*Math.sin(i));
+    };
+
+    function power(a,b,ctx) {
+        if(Array.isArray(a)){
+            const n=integer(b), m=matrix(a,true);
+            if(Math.abs(n)>100)fail("Matrix power exceeds 100.");
+            if(n<0)return power(inverse(m),-n,ctx);
+            let answer=identity(m.length);
+            for(let i=0;i<n;i++)answer=multiply(answer,m);
+            return answer;
+        }
+        if(Array.isArray(b))fail("Exponent must be a scalar.");
+        if(!isComplex(a)&&!isComplex(b)){
+            const value=Math.pow(a,b);
+            if(!Number.isNaN(value))return value;
+        }
+        if(ctx.complex==="REAL")fail("Switch Mode to complex for this result.");
+        if(a===0)return b===0?1:0;
+        const z=cexp(multiply(b,clog(a))),[r,i]=parts(z);
+        return complex(Math.abs(r)<Math.abs(i)*1e-14?0:r, Math.abs(i)<Math.abs(r)*1e-14?0:i);
+    }
+
+    function combination(n,r,ordered=false) {
+        n=integer(n);r=integer(r);
+        if(n<0||r<0||r>n||r>100000)fail("Use integers with 0 ≤ r ≤ n and r ≤ 100000.");
+        if(!ordered)r=Math.min(r,n-r);
+        let value=1;
+        for(let k=1;k<=r;k++)value*=ordered?n-k+1:(n-k+1)/k;
+        return Math.abs(value)<1e14?Math.round(value):value;
+    }
+
+    function matrix(m,square=false) {
+        if(!Array.isArray(m)||!Array.isArray(m[0])||!m[0].length||m.length>10||m[0].length>10||
+            m.some(r=>!Array.isArray(r)||r.length!==m[0].length)||square&&m.length!==m[0].length)
+            fail(square?"A square matrix of size 1–10 is required.":"Use a rectangular matrix of size 1–10.");
+        return m.map(row=>row.map(real));
+    }
+
+    function eliminate(m, right = null) {
+        m=matrix(m,true);
+        let determinant=1;
+        const n=m.length, rows=right?m.map((r,i)=>[...r,...right[i]]):m;
+        const scale=Math.max(...m.flat().map(Math.abs));
+        for(let j=0;j<n;j++){
+            let pivot=j;
+            for(let i=j+1;i<n;i++)if(Math.abs(rows[i][j])>Math.abs(rows[pivot][j]))pivot=i;
+            const divisor=rows[pivot][j];
+            if(Math.abs(divisor)<=Number.EPSILON*scale*n){
+                if(!right)return 0;
+                fail("Singular system or matrix.");
+            }
+            if(pivot!==j){[rows[pivot],rows[j]]=[rows[j],rows[pivot]];determinant*=-1;}
+            determinant*=divisor;
+            rows[j]=rows[j].map(v=>v/divisor);
+            for(let i=0;i<n;i++){
+                if(i===j)continue;
+                const factor=rows[i][j];
+                rows[i]=rows[i].map((v,k)=>v-factor*rows[j][k]);
+            }
+        }
+        return right?rows.map(row=>row.slice(n)):determinant;
+    }
+    const inverse = m => eliminate(m,identity(m.length));
+    const linear = (m,b) => eliminate(m,b.map(x=>[real(x)])).map(r=>r[0]);
+
+    function tokenize(source,base) {
+        const input=source.replace(/×/g,"*").replace(/[÷⁄]/g,"/").replace(/−/g,"-").replace(/π/g," pi ")
+            .replace(/√/g,"sqrt").replace(/:=/g,"→");
+        if(input.length>1200)fail("The expression is too long.");
+        const tokens=[];
+        let at=0;
+        while(at<input.length){
+            const s=input.slice(at);
+            const spaces=s.match(/^\s+/)?.[0];
+            if(spaces){at+=spaces.length;continue;}
+            const prefix=s.match(/^0(?:x[0-9a-f]+|b[01]+|o[0-7]+)/i)?.[0];
+            const based=base!==10?s.match(base===16?/^[0-9A-F]+(?![a-z_])/:
+                base===8?/^[0-7]+(?!\d)/:/^[01]+(?!\d)/)?.[0]:null;
+            const decimal=s.match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/)?.[0];
+            const number=prefix||based||decimal;
+            if(number){
+                if(base!==10&&!prefix&&!based)fail("Digit is out of range for this base.");
+                tokens.push({type:"number",value:prefix?Number(prefix):based?parseInt(based,base):Number(decimal)});
+                at+=number.length;continue;
+            }
+            const name=s.match(/^[a-zA-Z_]+\d*/)?.[0];
+            if(name){tokens.push({type:"name",value:name.toLowerCase()});at+=name.length;continue;}
+            const operator=s.match(/^(?:<=|>=|!=|==|[+*/^!%°²³(),;\[\]<>→=-])/)?.[0];
+            if(!operator)fail("Unrecognized character: "+s[0]);
+            tokens.push({type:operator,value:operator});at+=operator.length;
+        }
+        tokens.push({type:"end"});
+        return tokens;
+    }
+
+    const priorities={or:1,xor:1,xnor:1,and:2,nand:2,"=":3,"==":3,"!=":3,"<":3,">":3,"<=":3,">=":3,
+        "+":4,"-":4,"*":5,"/":5,ncr:5,npr:5,mod:5,"^":7,root:7};
+    function parse(source,base=10,style="Exact") {
+        const tokens=tokenize(source,base);
+        let at=0, depth=0;
+        const current=()=>tokens[at];
+        function close(type){
+            if(current().type===type){at++;return;}
+            if(type===")"&&current().type==="end")return;
+            fail("Expected "+type+".");
+        }
+        function expression(limit=0){
+            if(++depth>100)fail("Expression nesting is too deep.");
+            let token=tokens[at++], node;
+            if(token.type==="number")node={value:token.value};
+            else if(token.type==="+"||token.type==="-")node={prefix:token.type,arg:expression(6)};
+            else if(token.type==="("){node=expression();close(")");}
+            else if(token.type==="["){
+                const rows=[[]];
+                if(current().type==="]")fail("A list cannot be empty.");
+                for(;;){
+                    rows.at(-1).push(expression());
+                    const symbol=current().type;
+                    if(symbol!==","&&symbol!==";")break;
+                    at++;if(symbol===";")rows.push([]);
+                }
+                close("]");
+                node={list:rows.length===1?rows[0]:rows.map(list=>({list}))};
+            }else if(token.type==="name"){
+                if(current().type==="("&&token.value in FUNCTIONS){
+                    at++;const args=[];
+                    if(![")","end"].includes(current().type)){
+                        args.push(expression());
+                        while(current().type===","){at++;args.push(expression());}
+                    }
+                    close(")");node={fn:token.value,args};
+                }else node={name:token.value};
+            }else fail("Expected a number or expression.");
+            for(;;){
+                token=current();
+                if(["!","%","°","²","³"].includes(token.type)){
+                    if(8<=limit)break;
+                    at++;node={postfix:token.type,arg:node};continue;
+                }
+                let operator=token.value;
+                const implicit=!Object.hasOwn(priorities,operator)&&["name","(","["].includes(token.type);
+                if(implicit)operator="*";
+                const level=Object.hasOwn(priorities,operator)?priorities[operator]:0;
+                if(!level||level<=limit)break;
+                if(!implicit)at++;
+                node={op:operator,a:node,b:expression(operator==="^"&&style!=="Classic"?level-1:level)};
+            }
+            depth--;
+            return node;
+        }
+        const node=expression();
+        if(current().type!=="end")fail("Unexpected input near "+current().value+".");
+        return node;
+    }
+
+    const constants={pi:Math.PI,e:Math.E,i:complex(0,1),c0:299792458,g0:9.80665,
+        h0:6.62607015e-34,qe:1.602176634e-19,na:6.02214076e23,kb:1.380649e-23,
+        grav:6.67430e-11,me:9.1093837139e-31,rgas:8.31446261815324};
+    const defaults={angle:"DEG",complex:"REAL",base:10,notation:"NORM",precision:"FLOAT",style:"Exact",mixed:false};
+
+    function evaluate(source, options={}) {
+        const ctx={...defaults,...options,budget:{remaining:400000}};
+        const node=typeof source==="string"?parse(source,ctx.base,ctx.style):source;
+        const result=run(node,ctx);
+        function validate(value){
+            if(Array.isArray(value)){value.forEach(validate);return;}
+            if(!parts(value).every(Number.isFinite))fail("Result is undefined or too large.");
+            if(isComplex(value)&&ctx.complex==="REAL")fail("Select rectangular or polar complex mode.");
+        }
+        validate(result);
+        return result;
+    }
+
+    function run(node,ctx) {
+        if(ctx.budget&&--ctx.budget.remaining<0)fail("Calculation is too large to finish.");
+        if("value" in node)return node.value;
+        if(node.list)return node.list.map(item=>run(item,ctx));
+        if(node.name){
+            if(Object.hasOwn(ctx.vars??{},node.name))return ctx.vars[node.name];
+            if(Object.hasOwn(constants,node.name))return constants[node.name];
+            if(node.name==="rand")return random(ctx);
+            fail("Unknown name: "+node.name+".");
+        }
+        if(node.prefix)return node.prefix==="-"?multiply(-1,run(node.arg,ctx)):run(node.arg,ctx);
+        if(node.postfix){
+            const x=run(node.arg,ctx);
+            if(node.postfix==="%")return divide(x,100);
+            if(node.postfix==="²"||node.postfix==="³")return power(x,node.postfix==="²"?2:3,ctx);
+            if(node.postfix==="°")return real(x)*Math.PI/180/angleFactor(ctx.angle);
+            const n=integer(x);
+            if(n<0||n>170)fail("Factorial needs an integer from 0 through 170.");
+            let result=1;
+            for(let j=2;j<=n;j++)result*=j;
+            return result;
+        }
+        if(node.fn){
+            const fn=FUNCTIONS[node.fn];
+            if(node.args.length<fn.min||node.args.length>fn.max)fail("Check the number of arguments for "+node.fn+".");
+            return fn.run(fn.expression?node.args:node.args.map(arg=>run(arg,ctx)),ctx);
+        }
+        const a=run(node.a,ctx),b=run(node.b,ctx);
+        switch(node.op){
+            case "+":return add(a,b);
+            case "-":return add(a,b,-1);
+            case "*":return multiply(a,b);
+            case "/":return divide(a,b);
+            case "^":return power(a,b,ctx);
+            case "root":return nthRoot(b,a,ctx);
+            case "npr":return combination(a,b,true);
+            case "ncr":return combination(a,b);
+            case "mod":return modulo(a,b);
+            case "and":return signedBits(bitValue(a)&bitValue(b));
+            case "or":return signedBits(bitValue(a)|bitValue(b));
+            case "xor":return signedBits(bitValue(a)^bitValue(b));
+            case "xnor":return signedBits(~(bitValue(a)^bitValue(b)));
+            case "nand":return signedBits(~(bitValue(a)&bitValue(b)));
+            case "<":return +(real(a)<real(b));
+            case ">":return +(real(a)>real(b));
+            case "<=":return +(real(a)<=real(b));
+            case ">=":return +(real(a)>=real(b));
+            case "!=":return +(real(a)!==real(b));
+            default:return +(real(a)===real(b));
+        }
+    }
+
+    function modulo(a,b) {
+        b=real(b);
+        if(b===0)fail("Division by zero.");
+        return real(a)-Math.floor(a/b)*b;
+    }
+
+    const sampler=(node,ctx,name="x")=>x=>real(run(node,{...ctx,vars:{...ctx.vars,[name]:x}}));
+    function derivative(f,x,step){
+        const h=step??Math.cbrt(Number.EPSILON)*Math.max(1,Math.abs(x));
+        if(!(h>0))fail("Step must be positive.");
+        if(step!==undefined)return (f(x+h)-f(x-h))/(2*h);
+        return (f(x-2*h)-8*f(x-h)+8*f(x+h)-f(x+2*h))/(12*h);
+    }
+    function integrate(f,a,b){
+        if(a===b)return 0;
+        const simpson=(l,r,fl,fm,fr)=>(r-l)*(fl+4*fm+fr)/6;
+        const recurse=(l,r,fl,fm,fr,prev,tol,depth)=>{
+            const mid=(l+r)/2, f1=f((l+mid)/2), f2=f((mid+r)/2);
+            const left=simpson(l,mid,fl,f1,fm), right=simpson(mid,r,fm,f2,fr), error=left+right-prev;
+            if(Math.abs(error)<=15*tol)return left+right+error/15;
+            if(depth===0)fail("Integral did not converge on this interval.");
+            return recurse(l,mid,fl,f1,fm,left,tol/2,depth-1)+recurse(mid,r,fm,f2,fr,right,tol/2,depth-1);
+        };
+        const fa=f(a),fb=f(b),fm=f((a+b)/2),whole=simpson(a,b,fa,fm,fb);
+        return recurse(a,b,fa,fm,fb,whole,1e-9*Math.max(1,Math.abs(whole)),17);
+    }
+
+    function solveEquation(equation,name,guess,ctx){
+        ctx={...ctx,budget:{remaining:400000}};
+        const pair=equation.split(/(?<![<>!=])=(?!=)/);
+        if(pair.length>2)fail("Enter one equation.");
+        const left=sampler(parse(pair[0],ctx.base,ctx.style),ctx,name);
+        const right=pair.length===2?sampler(parse(pair[1],ctx.base,ctx.style),ctx,name):()=>0;
+        const f=x=>left(x)-right(x);
+        let x=guess;
+        for(let i=0;i<80;i++){
+            const error=f(x);
+            if(Math.abs(error)<=1e-10)return [x,error];
+            const slope=derivative(f,x);
+            if(!slope||!Number.isFinite(slope)||!Number.isFinite(x-error/slope))break;
+            x-=error/slope;
+        }
+        fail("No root found near this starting value.");
+    }
+
+    function polynomial(values){
+        if(values[0]===0)fail("The leading coefficient cannot be zero.");
+        if(values.length===3){
+            const [a,b,c]=values, d=b*b-4*a*c;
+            if(d<0)return [complex(-b/(2*a),Math.sqrt(-d)/(2*Math.abs(a))),complex(-b/(2*a),-Math.sqrt(-d)/(2*Math.abs(a)))];
+            const q=-(b+(Math.sign(b)||1)*Math.sqrt(d))/2;
+            return q===0?[0,0]:[q/a,c/q];
+        }
+        const [a,b,c,d]=values, t=b/(3*a), p=c/a-3*t*t, q=2*t*t*t-t*c/a+d/a;
+        const discriminant=q*q/4+p*p*p/27;
+        const epsilon=Number.EPSILON*32*(Math.abs(q*q/4)+Math.abs(p*p*p/27));
+        if(discriminant < -epsilon){
+            const theta=Math.acos(Math.max(-1,Math.min(1,-q/2/Math.sqrt(-((p/3)**3)))))/3;
+            return [0,1,2].map(k=>2*Math.sqrt(-p/3)*Math.cos(theta-2*k*Math.PI/3)-t);
+        }
+        const s=Math.sqrt(Math.max(0,discriminant)), u=Math.cbrt(-q/2-(Math.sign(q)||1)*s), v=u===0?0:-p/(3*u);
+        const i=Math.abs(discriminant)<=epsilon?0:Math.sqrt(3)*(u-v)/2;
+        return [u+v-t,complex(-(u+v)/2-t,i),complex(-(u+v)/2-t,-i)];
+    }
+
+    const vector=x=>Array.isArray(x)&&x.length&&x.every(n=>typeof n==="number"&&Number.isFinite(n))?x:fail("A real vector is required.");
+    const listArg=args=>args.length===1&&Array.isArray(args[0])?vector(args[0]):args.map(real);
+    function summary(x,y,w){
+        x=vector(x);if(y)y=vector(y);if(w)w=vector(w);
+        if(y&&x.length!==y.length||w&&x.length!==w.length||w?.some(v=>v<0))fail("List lengths or weights are invalid.");
+        w??=x.map(()=>1);
+        const n=sum(w);
+        if(n<=0)fail("The frequency sum must be positive.");
+        const stats=data=>{
+            const total=sum(data.map((v,i)=>v*w[i])), mean=total/n, sq=sum(data.map((v,i)=>v*v*w[i]));
+            const centered=sum(data.map((v,i)=>(v-mean)**2*w[i]));
+            return {mean,total,sq,centered,population:Math.sqrt(centered/n),sample:n>1&&w.every(Number.isInteger)?Math.sqrt(centered/(n-1)):null};
+        };
+        const xs=stats(x), rows=[["n",n],["x̄",xs.mean],["Σx",xs.total],["Σx²",xs.sq],["σx",xs.population],["Sx",xs.sample]];
+        if(y){
+            const ys=stats(y),xy=sum(x.map((v,i)=>(v-xs.mean)*(y[i]-ys.mean)*w[i]));
+            const slope=xs.centered?xy/xs.centered:null, corr=xs.centered&&ys.centered?xy/Math.sqrt(xs.centered*ys.centered):null;
+            return [...rows,["ȳ",ys.mean],["Σy",ys.total],["Σy²",ys.sq],["Σxy",sum(x.map((v,i)=>v*y[i]*w[i]))],
+                ["σy",ys.population],["Sy",ys.sample],["Slope",slope],["Intercept",slope===null?null:ys.mean-slope*xs.mean],["r",corr],["r²",corr===null?null:corr*corr]];
+        }
+        const data=x.map((v,i)=>[v,w[i]]).filter(([,weight])=>weight>0).sort(([a],[b])=>a-b);
+        const at=index=>{let total=0;for(const [v,weight] of data){total+=weight;if(index<total)return v;}return data.at(-1)[0];};
+        const median=(start,count)=>(at(start+Math.floor((count-1)/2))+at(start+Math.floor(count/2)))/2;
+        rows.push(["Min",data[0][0]]);
+        if(w.every(Number.isInteger)){
+            const half=Math.max(1,Math.floor(n/2));
+            rows.push(["Q1",median(0,half)],["Median",median(0,n)],["Q3",median(n-half,half)]);
+        }
+        rows.push(["Max",data.at(-1)[0]]);
+        return rows;
+    }
+
+    function regress(type,x,y){
+        x=vector(x);y=vector(y);
+        if(x.length!==y.length)fail("X and Y lists must have the same length.");
+        const logarithm=v=>v>0?Math.log(v):fail("This regression needs positive data.");
+        if(["Quadratic","Cubic"].includes(type)){
+            const columns=type==="Quadratic"?3:4;
+            if(x.length<columns)fail("More data points are needed.");
+            const normal=Array.from({length:columns},(_,i)=>Array.from({length:columns},(_,j)=>sum(x.map(v=>v**(i+j)))));
+            const coefficients=linear(normal,Array.from({length:columns},(_,i)=>sum(x.map((v,j)=>v**i*y[j]))));
+            const mean=sum(y)/y.length,total=sum(y.map(v=>(v-mean)**2));
+            const errors=sum(x.map((v,i)=>(y[i]-coefficients.reduce((s,c,j)=>s+c*v**j,0))**2));
+            return [...coefficients.reverse().map((v,i)=>["abcd"[i],v]),["R²",total?1-errors/total:null]];
+        }
+        const xx=["Logarithmic","Power"].includes(type)?x.map(logarithm):x;
+        const yy=["Exponential","Power"].includes(type)?y.map(logarithm):y;
+        const stats=Object.fromEntries(summary(xx,yy));
+        if(stats.Slope===null)fail("The X values must vary.");
+        if(type==="Linear")return [["a",stats.Slope],["b",stats.Intercept],["r",stats.r],["r²",stats["r²"]]];
+        return [["a",["Exponential","Power"].includes(type)?Math.exp(stats.Intercept):stats.Intercept],
+            ["b",type==="Exponential"?Math.exp(stats.Slope):stats.Slope],["r",stats.r],["r²",stats["r²"]]];
+    }
+
+    function normalTail(x){
+        if(x===0)return .5;
+        const z=x*x/2;
+        if(z>745)return 0;
+        const scale=Math.exp(-z)*Math.sqrt(z/Math.PI);
+        // Regularized incomplete gamma with shape 1/2 gives the normal tail.
+        if(z<1.5){
+            let term=2,total=term;
+            for(let i=1;i<=120;i++){
+                term*=z/(i+.5);total+=term;
+                if(term<total*Number.EPSILON)break;
+            }
+            return (1-scale*total)/2;
+        }
+        let b=z+.5, c=1e300, d=1/b, h=d;
+        for(let i=1;i<=120;i++){
+            const a=-i*(i-.5);b+=2;
+            d=1/(a*d+b);c=b+a/c;
+            const step=d*c;h*=step;
+            if(Math.abs(step-1)<4*Number.EPSILON)break;
+        }
+        return scale*h/2;
+    }
+    const normalCDF=x=>x>0?1-normalTail(x):normalTail(-x);
+    function invNormal(p){
+        if(!(p>0&&p<1))fail("Probability must lie strictly between 0 and 1.");
+        let a=-38,b=38;
+        for(let i=0;i<90;i++){const m=(a+b)/2;if(normalCDF(m)<p)a=m;else b=m;}
+        return (a+b)/2;
+    }
+    function sigma(s){if(!(s>0))fail("Standard deviation must be positive.");return s;}
+    function logFactorial(n){
+        if(n<2)return 0;
+        if(n>100)return (n+.5)*Math.log(n)-n+.5*Math.log(2*Math.PI)+1/(12*n)-1/(360*n**3);
+        let total=0;
+        for(let i=2;i<=n;i++)total+=Math.log(i);
+        return total;
+    }
+    function binomial(n,p,k){
+        return Math.exp(logFactorial(n)-logFactorial(k)-logFactorial(n-k)+k*Math.log(p)+(n-k)*Math.log1p(-p));
+    }
+    function discrete(kind,cumulative,args){
+        const [n,p,k]=kind==="binomial"?args:[Infinity,...args], end=integer(k);
+        if(kind==="binomial"&&(integer(n)<0||p<0||p>1)||kind==="poisson"&&p<0)fail("Invalid distribution parameters.");
+        if(end<0)return 0;
+        if(kind==="binomial"&&(p===0||p===1)){
+            const hit=p===0?0:n;return cumulative?+(hit<=end):+(hit===end);
+        }
+        if(kind==="poisson"&&p===0)return cumulative?1:+(end===0);
+        const mass=i=>kind==="binomial"?binomial(n,p,i):Math.exp(i*Math.log(p)-p-logFactorial(i));
+        if(end>n)return cumulative?1:0;
+        if(!cumulative)return mass(end);
+        if(end>100000)fail("Cumulative limit exceeds 100000.");
+        let value=0;
+        for(let i=0;i<=end;i++)value+=mass(i);
+        return Math.min(1,value);
+    }
+
+    const FUNCTIONS=Object.create(null);
+    const register=(name,min,max,fn,expression=false)=>{FUNCTIONS[name]={min,max,run:fn,expression};};
+    const scalar=(name,fn)=>register(name,1,1,([x],ctx)=>fn(real(x),ctx));
+    for(const name of ["sin","cos","tan"]){
+        scalar(name,(x,ctx)=>clean(Math[name](x*angleFactor(ctx.angle))));
+        scalar("a"+name,(x,ctx)=>Math["a"+name](x)/angleFactor(ctx.angle));
+    }
+    for(const name of ["sinh","cosh","tanh","asinh","acosh","atanh","floor","ceil","trunc","sign","cbrt"])scalar(name,Math[name]);
+    for(const [name,fn] of Object.entries({sec:Math.cos,csc:Math.sin,cot:Math.tan}))scalar(name,(x,ctx)=>1/clean(fn(x*angleFactor(ctx.angle))));
+    scalar("fracpart",x=>x-Math.trunc(x));
+    const bitValue=x=>BigInt(integer(x));
+    const signedBits=x=>Number(BigInt.asIntN(40,x));
+    scalar("not",x=>signedBits(~bitValue(x)));
+    scalar("twos",x=>signedBits(-bitValue(x)));
+    scalar("rad", (x,ctx)=>x/angleFactor(ctx.angle));
+    scalar("grad",(x,ctx)=>x*Math.PI/200/angleFactor(ctx.angle));
+    register("sqrt",1,1,([x],ctx)=>power(x,.5,ctx));
+    const nthRoot=(x,n,ctx)=>typeof x==="number"&&x<0&&Number.isInteger(n)&&n%2?
+        -Math.pow(-x,1/n):power(x,divide(1,n),ctx);
+    register("root",2,2,([x,n],ctx)=>nthRoot(x,n,ctx));
+    register("log",1,2,([x,b=10],ctx)=>divide(evaluateLog(x,ctx),evaluateLog(b,ctx)));
+    register("ln",1,1,([x],ctx)=>evaluateLog(x,ctx));
+    function evaluateLog(x,ctx){
+        if(typeof x==="number"&&x>0)return Math.log(x);
+        if(Array.isArray(x)||ctx.complex==="REAL")fail("Logarithm requires a positive real input.");
+        return clog(x);
+    }
+    register("exp",1,1,([x])=>cexp(x));
+    register("abs",1,1,([x])=>Array.isArray(x)?Math.hypot(...vector(x)):magnitude(x));
+    for(const [name,fn] of Object.entries({re:x=>parts(x)[0],im:x=>parts(x)[1],conj:x=>complex(parts(x)[0],-parts(x)[1])}))
+        register(name,1,1,([x])=>fn(x));
+    register("arg",1,1,([x],ctx)=>Math.atan2(parts(x)[1],parts(x)[0])/angleFactor(ctx.angle));
+    register("polar",2,2,([r,a],ctx)=>complex(real(r)*clean(Math.cos(real(a)*angleFactor(ctx.angle))),r*clean(Math.sin(a*angleFactor(ctx.angle)))));
+    register("rectx",2,2,([r,a],ctx)=>real(r)*Math.cos(real(a)*angleFactor(ctx.angle)));
+    register("recty",2,2,([r,a],ctx)=>real(r)*Math.sin(real(a)*angleFactor(ctx.angle)));
+    register("polr",2,2,([x,y])=>Math.hypot(real(x),real(y)));
+    register("poltheta",2,2,([x,y],ctx)=>Math.atan2(real(y),real(x))/angleFactor(ctx.angle));
+    register("dms",1,3,([d,m=0,s=0],ctx)=>(Math.abs(real(d))+real(m)/60+real(s)/3600)*(d<0?-1:1)*Math.PI/180/angleFactor(ctx.angle));
+    register("mixed",3,3,([w,n,d])=>add(w,divide(n,d),real(w)<0?-1:1));
+    register("round",1,2,([x,n=0])=>{
+        if(Math.abs(integer(n))>15)fail("Rounding places must be from −15 to 15.");
+        const t=10**n;return Math.round(real(x)*t)/t;
+    });
+    register("gcd",2,2,([a,b])=>gcd(integer(a),integer(b)));
+    register("lcm",2,2,([a,b])=>integer(a)&&integer(b)?Math.abs(a/gcd(a,b)*b):0);
+    register("mod",2,2,([a,b])=>modulo(a,b));
+    for(const [name,fn] of Object.entries({min:Math.min,max:Math.max,sum:(...x)=>sum(x),prod:(...x)=>x.reduce((a,b)=>a*b,1)}))
+        register(name,1,100,args=>fn(...listArg(args)));
+    register("factor",1,1,([x])=>{
+        let n=integer(x);if(n===0||Math.abs(n)>1e9)fail("Factor an integer up to 1,000,000,000.");
+        const factors=[];if(n<0){factors.push(-1);n=-n;}if(n===1&&!factors.length)return [1];
+        for(let p=2;p*p<=n;p+=(p===2?1:2))while(n%p===0){factors.push(p);n/=p;}
+        if(n>1)factors.push(n);return factors;
+    });
+    const random=ctx=>ctx.random?.()??Math.random();
+    register("rand",0,0,(_,ctx)=>random(ctx));
+    register("randint",2,2,([a,b],ctx)=>{if(integer(b)<integer(a))fail("Minimum exceeds maximum.");return a+Math.floor(random(ctx)*(b-a+1));});
+    register("ncr",2,2,([n,r])=>combination(n,r));
+    register("npr",2,2,([n,r])=>combination(n,r,true));
+    register("dot",2,2,([a,b])=>{a=vector(a);b=vector(b);if(a.length!==b.length)fail("Vector lengths must match.");return sum(a.map((v,i)=>v*b[i]));});
+    register("cross",2,2,([a,b])=>{a=vector(a);b=vector(b);if(a.length!==3||b.length!==3)fail("Use two 3D vectors.");return [0,1,2].map(i=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3]);});
+    register("unit",1,1,([v])=>divide(vector(v),Math.hypot(...v)));
+    register("transpose",1,1,([m])=>{m=matrix(m);return m[0].map((_,i)=>m.map(row=>row[i]));});
+    register("det",1,1,([m])=>eliminate(m));
+    register("inverse",1,1,([m])=>inverse(matrix(m,true)));
+    register("rref",1,1,([m])=>{
+        m=matrix(m);
+        const cutoff=Number.EPSILON*Math.max(...m.flat().map(Math.abs))*Math.max(m.length,m[0].length);
+        let row=0;
+        for(let column=0;column<m[0].length&&row<m.length;column++){
+            let pivot=row;
+            for(let i=row+1;i<m.length;i++)if(Math.abs(m[i][column])>Math.abs(m[pivot][column]))pivot=i;
+            if(Math.abs(m[pivot][column])<=cutoff)continue;
+            [m[row],m[pivot]]=[m[pivot],m[row]];
+            const scale=m[row][column];
+            m[row]=m[row].map(x=>x/scale);
+            for(let i=0;i<m.length;i++)if(i!==row){
+                const weight=m[i][column];
+                m[i]=m[i].map((x,j)=>x-weight*m[row][j]);
+            }
+            row++;
+        }
+        return m;
+    });
+    register("identity",1,1,([n])=>{if(![1,2,3,4,5,6,7,8,9,10].includes(n))fail("Choose a size from 1 to 10.");return identity(n);});
+    const variable=node=>node===undefined?"x":node.name??fail("Choose a variable name.");
+    register("diff",2,4,([expr,x,name,h],ctx)=>derivative(sampler(expr,ctx,variable(name)),real(run(x,ctx)),h?real(run(h,ctx)):undefined),true);
+    register("integral",3,4,([expr,a,b,name],ctx)=>integrate(sampler(expr,ctx,variable(name)),real(run(a,ctx)),real(run(b,ctx))),true);
+    for(const [name,multiplyValues] of [["sigma",false],["product",true]])
+        register(name,3,3,([expr,a,b],ctx)=>{
+            const start=integer(run(a,ctx)),end=integer(run(b,ctx)),f=sampler(expr,ctx);
+            if(end<start||end-start>100000)fail("Choose an increasing index range of at most 100001 values.");
+            let v=multiplyValues?1:0;
+            for(let i=start;i<=end;i++)v=multiplyValues?v*f(i):v+f(i);
+            return v;
+        },true);
+    register("normalpdf",1,3,([x,m=0,s=1])=>Math.exp(-.5*((real(x)-real(m))/sigma(real(s)))**2)/(s*Math.sqrt(2*Math.PI)));
+    register("normalcdf",2,4,([a,b,m=0,s=1])=>{
+        if(real(b)<real(a))fail("Upper bound must follow lower bound.");
+        const lower=(a-real(m))/sigma(real(s)),upper=(b-m)/s;
+        return lower>=0?normalTail(lower)-normalTail(upper):normalCDF(upper)-normalCDF(lower);
+    });
+    register("invnorm",1,3,([p,m=0,s=1])=>real(m)+sigma(real(s))*invNormal(real(p)));
+    for(const [name,count,kind,cdf] of [["binompdf",3,"binomial",false],["binomcdf",3,"binomial",true],
+        ["poissonpdf",2,"poisson",false],["poissoncdf",2,"poisson",true]])
+        register(name,count,count,args=>discrete(kind,cdf,args.map(real)));
+
+    const conversions=[
+        ["in","cm",2.54],["ft","m",.3048],["yd","m",.9144],["mi","km",1.609344],["acre","m²",4046.8564224],
+        ["US gal","L",3.785411784],["US fl oz","mL",29.5735295625],["oz","g",28.349523125],["lb","kg",.45359237],
+        ["°F","°C",5/9,-160/9],["°C","K",1,273.15],["km/h","m/s",1/3.6],["mph","km/h",1.609344],
+        ["nmi","m",1852],["kn","m/s",1852/3600],["atm","Pa",101325],["psi","Pa",6894.757293168],
+        ["mmHg","Pa",133.322387415],["hp","W",745.699871582],["cal","J",4.184],["BTU","J",1055.05585262]
+    ];
+
+    function fraction(x,limit=4096){
+        if(!Number.isFinite(x)||Math.abs(x)>1e8)return null;
+        const target=Math.abs(x),sign=Math.sign(x)||1;
+        let n=target, a=0,b=1,c=1,d=0;
+        for(let i=0;i<24;i++){
+            const k=Math.floor(n), p=k*c+a,q=k*d+b;
+            if(q>limit)return null;
+            if(Math.abs(p/q-target)<=8*Number.EPSILON*Math.max(1,target))return [sign*p,q];
+            [a,b,c,d]=[c,d,p,q];n=1/(n-k);if(!Number.isFinite(n))break;
+        }
+        return null;
+    }
+    const plain = x=>String(Number(x.toPrecision(11))).replace(/e\+?/,"ᴇ");
+    function decimal(x,settings){
+        const notation=settings.notation, p=settings.precision==="FLOAT"?null:Number(settings.precision);
+        if(notation==="SCI"){
+            const [m,e]=x.toExponential(p??10).split("e");
+            return (p===null?Number(m):m)+"ᴇ"+Number(e);
+        }
+        if(notation==="ENG"&&x!==0){
+            const [m,e]=x.toExponential(15).split("e").map(Number);
+            let exp=3*Math.floor(e/3),mantissa=m*10**(e-exp);
+            if(Math.abs(Number(p===null?mantissa.toPrecision(11):mantissa.toFixed(p)))>=1000){
+                mantissa/=1000;exp+=3;
+            }
+            return (p===null?plain(mantissa):mantissa.toFixed(p))+"ᴇ"+exp;
+        }
+        return p===null?plain(x):x.toFixed(p);
+    }
+    function format(value,opts={},decimalOnly=false){
+        const s={...defaults,...opts};
+        if(value===null)return "—";
+        if(Array.isArray(value))return "["+value.map(x=>format(x,s,decimalOnly)).join(", ")+"]";
+        if(isComplex(value)){
+            const [r,i]=parts(value);
+            if(s.complex==="POLAR")return decimal(magnitude(value),s)+" ∠ "+decimal(Math.atan2(i,r)/angleFactor(s.angle),s);
+            const im=Math.abs(i)===1?"i":decimal(Math.abs(i),s)+"i";
+            return r?decimal(r,s)+(i<0?" − ":" + ")+im:(i<0?"−":"")+im;
+        }
+        if(s.base!==10&&Number.isSafeInteger(value)){
+            const v=value<0&&value>=-(2**39)?BigInt.asUintN(40,BigInt(value)):value;
+            return v.toString(s.base).toUpperCase();
+        }
+        if(decimalOnly||s.style==="Decimal"||s.precision!=="FLOAT"||s.notation!=="NORM"||Number.isInteger(value)||Math.abs(value)<1e-11)return decimal(value,s);
+        const pair=fraction(value);
+        if(pair&&pair[0]&&pair[1]!==1){
+            const [a,b]=pair;
+            if(s.mixed&&Math.abs(a)>b)return Math.trunc(a/b)+" "+(Math.abs(a)%b)+"/"+b;
+            return a+"/"+b;
+        }
+        const pi=fraction(value/Math.PI,64);
+        if(pi&&pi[0]&&Math.abs(pi[0])<=128)return (pi[0]===1?"":pi[0]===-1?"−":pi[0])+"π"+(pi[1]===1?"":"/"+pi[1]);
+        const square=value*value,n=Math.round(square);
+        if(n>1&&n<=10000&&Math.abs(square-n)<=8*Number.EPSILON*n){
+            let k=Math.floor(Math.sqrt(n));
+            while(k>1&&n%(k*k))k--;
+            return (value<0?"−":"")+(k===1?"":k)+"√"+(n/(k*k));
+        }
+        return decimal(value,s);
+    }
+
+    function toDms(value,mode){
+        const degrees=real(value)*angleFactor(mode)*180/Math.PI, positive=Math.abs(degrees);
+        const arcseconds=Math.round(positive*3600*1e7)/1e7;
+        const d=Math.floor(arcseconds/3600),m=Math.floor(arcseconds/60)%60,s=arcseconds%60;
+        return (degrees<0?"−":"")+d+"° "+m+"′ "+plain(s)+"″";
+    }
+    return {evaluate,parse,format,defaults,constants,conversions,summary,regress,linear,polynomial,solveEquation,toDms,real};
+})();
+
+
+const $ = id => document.getElementById(id);
+const storageKey = "scientific-calculator-v1";
+const registerNames = ["x","y","z","t","a","b","c","d"];
+const variableValues = () => Object.fromEntries(registerNames.map(key=>[key,0]));
+const blankState = () => ({settings:{...Calc.defaults}, memory:variableValues(), history:[], lists:[[],[],[]],
+    objects:{ma:[[1,0],[0,1]],mb:[[1,0],[0,1]],mc:[[1,0],[0,1]],va:[1,0,0],vb:[0,1,0],vc:[0,0,1]},
+    table:{expression:"x^2",start:"0",step:"1",rows:"8",values:""}, operation:"ans", statVars:[], contrast:0, rng:null});
+function restore(){
+    try{
+        const saved=JSON.parse(localStorage.getItem(storageKey));
+        if(saved&&Array.isArray(saved.history)&&Array.isArray(saved.lists)&&saved.settings){
+            const initial=blankState();
+            return {...initial,...saved,objects:{...initial.objects,...saved.objects}};
+        }
+    }catch{}
+    return blankState();
+}
+let state=restore(), shift=false, powered=true, error="", decimalView=false, historyIndex=-1, overwrite=false;
+let menuItems=[], menuIndex=0, panels=[], activeField=null, activeForm=null, cycle=null;
+const input=$("entry");
+const flag=$("indicators");
+const output=$("result");
+const fmt=(value,approx=false)=>Calc.format(value,state.settings,approx);
+const last=()=>state.history.at(-1);
+function randomNext(){
+    if(state.rng===null)return Math.random();
+    state.rng=(Math.imul(1664525,state.rng)+1013904223)>>>0;
+    return state.rng/4294967296;
+}
+function seedRandom(value){
+    if(!Number.isSafeInteger(value)||value<0)throw new Error("Use a nonnegative whole number.");
+    state.rng=value>>>0;
+}
+const props=()=>({...state.settings,vars:{...state.memory,...state.objects,ans:last()?.value??0,
+    l1:state.lists[0],l2:state.lists[1],l3:state.lists[2]},random:randomNext});
+const evaluate=source=>Calc.evaluate(source,props());
+const number = source => Calc.real(evaluate(source));
+const literal=value=>Array.isArray(value)?"["+value.map(literal).join(",")+"]":
+    value&&typeof value==="object"?"("+value.re+"+("+value.im+")*i)":String(value);
+const persist=()=>{try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}};
+const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
+
+function render(){
+    const settings=state.settings;
+    flag.textContent=powered?[shift?"2ND":"",overwrite?"OVR":"",settings.angle,settings.notation==="NORM"?"":settings.notation,
+        settings.precision==="FLOAT"?"":"FIX "+settings.precision,settings.base===10?"":({2:"BIN",8:"OCT",16:"HEX"})[settings.base],
+        settings.complex==="REAL"?"":settings.complex==="POLAR"?"POLAR":"COMPLEX"].filter(Boolean).join(" · "):"OFF";
+    $("home").hidden=!powered||panels.length>0;
+    $("tools").hidden=!powered||panels.length===0;
+    $("history").disabled=!powered;
+    $("shift-key").setAttribute("aria-pressed",String(shift));
+    $("home").closest(".screen").style.setProperty("--contrast",String(state.contrast));
+    const previous=state.history.at(-2), current=last();
+    $("previous").textContent=previous?previous.source+"  =  "+fmt(previous.value):"";
+    $("expression").textContent=current?.source??"";
+    output.classList.toggle("error",Boolean(error));
+    const value=error|| (current?.display==="DMS"?Calc.toDms(current.value,settings.angle):fmt(current?.value??0,decimalView));
+    const pair=!error&&settings.style==="Exact"&&value.match(/^(−?[^/\s]+|-?\d+)\/(\d+)$/);
+    if(pair){
+        const fraction=make("span",undefined,"fraction");
+        fraction.setAttribute("aria-label",value);
+        fraction.append(make("span",pair[1]),make("span",pair[2]));
+        output.replaceChildren(fraction);
+    } else output.textContent=value;
+    output.scrollLeft=output.scrollWidth;
+}
+
+function workingInput(){
+    if(!panels.length)return input;
+    const node=activeField??activeForm?.querySelector("input,textarea");
+    return node&&node.matches("input,textarea")?node:null;
+}
+function put(text,{operator=false,replaceCycle=false}={}){
+    const field=workingInput();
+    if(!field)return;
+    if(!replaceCycle)cycle=null;
+    const start=replaceCycle?cycle.start:field.selectionStart??field.value.length;
+    let end=replaceCycle?cycle.end:field.selectionEnd??field.value.length;
+    if(!replaceCycle&&overwrite&&start===end)end=Math.min(field.value.length,end+text.length);
+    if(field===input&&!field.value&&operator&&last())text="ans"+text;
+    if(field.value.length-end+start+text.length>1200)return;
+    field.setRangeText(text,start,end,"end");
+    field.focus({preventScroll:true});
+    if(field===input){error="";historyIndex=-1;render();}
+    return {field,start,end:start+text.length};
+}
+function removeCharacter(){
+    const field=workingInput();
+    if(!field)return;
+    const start=field.selectionStart,end=field.selectionEnd;
+    if(start!==end||end<field.value.length)field.setRangeText("",start,start===end?end+1:end,"end");
+    field.focus({preventScroll:true});
+    cycle=null;error="";render();
+}
+function clear(){
+    if(panels.length){back();return;}
+    input.value="";error="";cycle=null;historyIndex=-1;render();input.focus();
+}
+const pretty=source=>source.replace(/\bpi\b/gi,"π").replace(/\*/g,"×").replace(/\//g,"÷");
+function record(source,value,display=null,replay=source){
+    state.history.push({source:pretty(source),replay,value,display});
+    state.history=state.history.slice(-80);
+    input.value="";error="";decimalView=false;historyIndex=-1;persist();home();
+}
+function calculate(){
+    if(activeForm){activeForm.requestSubmit();return;}
+    if(menuItems.length){menuItems[menuIndex]?.action();return;}
+    if(panels.length){back();return;}
+    const source=input.value.trim();
+    if(!source)return;
+    try{
+        const store=source.match(/^(.*?)(?:→|:=)\s*([xyztabcd]|rand)$/i);
+        const value=evaluate(store?store[1]:source);
+        if(store){
+            const target=store[2].toLowerCase();
+            if(target==="rand")seedRandom(value);
+            else state.memory[target]=value;
+        }
+        record(source,value);
+    }catch(e){error=e.message;render();}
+}
+function recall(change){
+    if(!state.history.length)return;
+    const i=historyIndex<0?state.history.length:historyIndex;
+    historyIndex=Math.max(0,Math.min(state.history.length,i+change));
+    const item=state.history[historyIndex];
+    input.value=item?.replay??item?.source??"";
+    input.setSelectionRange(input.value.length,input.value.length);
+    input.focus({preventScroll:true});
+    error="";render();
+}
+function navigate(direction,jump=false){
+    const step=direction==="up"||direction==="left"?-1:1;
+    cycle=null;
+    if(menuItems.length){
+        menuIndex=(menuIndex+step+menuItems.length)%menuItems.length;
+        highlight();
+        return;
+    }
+    if(panels.length&&["up","down"].includes(direction)){
+        const fields=[...($("tool-body").querySelectorAll("input,select,textarea,button"))];
+        if(fields.length)fields[Math.min(fields.length-1,Math.max(0,fields.indexOf(document.activeElement)+step))].focus();
+        return;
+    }
+    if(["up","down"].includes(direction)){recall(step);return;}
+    const field=workingInput();
+    if(!field)return;
+    const at=jump?step<0?0:field.value.length:Math.max(0,Math.min(field.value.length,field.selectionEnd+step));
+    field.focus();field.setSelectionRange(at,at);
+}
+function nextCycle(key,items,operator=false){
+    const field=workingInput();
+    if(!field)return;
+    if(field===input&&!field.value&&operator&&last())put("ans");
+    const again=cycle?.key===key&&cycle.field===field&&field.selectionStart===cycle.end&&field.selectionEnd===cycle.end;
+    const index=again?(cycle.index+1)%items.length:0;
+    const location=put(items[index],{replaceCycle:again});
+    if(location)cycle={...location,key,index};
+}
+
+function home(){
+    panels=[];menuItems=[];activeForm=null;activeField=null;render();
+    if(powered)input.focus({preventScroll:true});
+}
+function back(){
+    cycle=null;panels.pop();
+    if(panels.length)showPanel();else home();
+}
+function panel(title,build){
+    cycle=null;panels.push({title,build});showPanel();
+}
+function showPanel(){
+    const {title,build}=panels.at(-1);
+    menuItems=[];activeForm=null;activeField=null;
+    $("tool-title").textContent=title;
+    const area=$("tool-body");area.replaceChildren();area.scrollTop=0;
+    render();build(area);
+}
+function highlight(){
+    for(const [i,{button}] of menuItems.entries())button.classList.toggle("cursor",i===menuIndex);
+    const button=menuItems[menuIndex]?.button;
+    if(button){
+        const body=$("tool-body"),y=button.getBoundingClientRect(),region=body.getBoundingClientRect();
+        if(y.top<region.top)body.scrollTop-=region.top-y.top;
+        else if(y.bottom>region.bottom)body.scrollTop+=y.bottom-region.bottom;
+    }
+}
+function menu(title,options){
+    panel(title,area=>{
+        menuIndex=0;
+        menuItems=options.map(([label,action,detail],i)=>{
+            const button=make("button",undefined,"menu-item");
+            button.type="button";
+            button.append(make("span",(i<9?(i+1)+".  ":"")+label));
+            if(detail)button.append(make("small",detail));
+            button.addEventListener("click",action);
+            area.append(button);
+            return {button,action};
+        });
+        highlight();$("back").focus({preventScroll:true});
+    });
+}
+function form(title,fields,run,verb="Calculate"){
+    panel(title,area=>{
+        const body=make("form",undefined,"tool-form");
+        const values={};
+        for(const field of fields){
+            const wrap=make("label",undefined,"field"), label=make("span",field.label);
+            const select=Boolean(field.options),control=make(select?"select":field.multiline?"textarea":"input");
+            label.id="field-label-"+field.id;
+            control.setAttribute("aria-labelledby",label.id);
+            if(select)for(const [v,name] of field.options){
+                const option=make("option",name);option.value=v;control.append(option);
+            }
+            control.value=field.value??"";
+            control.autocomplete="off";control.spellcheck=false;
+            if(!select){control.maxLength=1200;if(field.placeholder)control.placeholder=field.placeholder;}
+            wrap.append(label,control);body.append(wrap);
+            values[field.id]=control;
+        }
+        const ok=make("button",verb,"commit"), feedback=make("div",undefined,"form-error");
+        ok.type="submit";feedback.setAttribute("role","alert");
+        body.append(ok,feedback);area.append(body);
+        body.addEventListener("focusin",event=>{if(event.target.matches("input,textarea"))activeField=event.target;});
+        body.addEventListener("submit",event=>{
+            event.preventDefault();
+            try{run(Object.fromEntries(Object.entries(values).map(([key,field])=>[key,field.value.trim()])));}
+            catch(error){feedback.textContent=error.message;feedback.scrollIntoView({block:"nearest"});}
+        });
+        activeForm=body;
+        const first=body.querySelector("input,select,textarea");
+        first?.focus({preventScroll:true});
+    });
+}
+function tableView(title,head,rows){
+    panel(title,area=>{
+        const table=make("table",undefined,"result-table"), header=make("thead"), labels=make("tr"), body=make("tbody");
+        for(const name of head)labels.append(make("th",name));
+        header.append(labels);
+        for(const row of rows){
+            const tr=make("tr");
+            for(const value of row)tr.append(make("td",typeof value==="string"?value:fmt(value)));
+            body.append(tr);
+        }
+        table.append(header,body);area.append(table);$("back").focus({preventScroll:true});
+    });
+}
+const choose=(id,label,options,value)=>({id,label,options:options.map(x=>Array.isArray(x)?x:[x,x]),value});
+const field=(id,label,value,placeholder)=>({id,label,value,placeholder});
+function insertFromMenu(text,operator=false){home();put(text,{operator});}
+const tokens=(items)=>items.map(([label,text,detail])=>[label,()=>insertFromMenu(text),detail]);
+const funcs=items=>tokens(items.map(([label,name,detail])=>[label,name+"(",detail]));
+
+function showMode(){
+    const s=state.settings;
+    form("Mode",[
+        choose("angle","Angle",["DEG","RAD","GRAD"],s.angle),
+        choose("notation","Notation",["NORM","SCI","ENG"],s.notation),
+        choose("precision","Decimal places",["FLOAT",..."0123456789"],s.precision),
+        choose("complex","Numbers",[["REAL","Real"],["RECT","Rectangular (a + bi)"],["POLAR","Polar (r ∠ θ)"]],s.complex),
+        choose("base","Base",[["10","DEC"],["16","HEX"],["2","BIN"],["8","OCT"]],String(s.base)),
+        choose("style","Display",["Exact","Decimal","Classic"],s.style),
+        choose("mixed","Fractions",[["false","Improper"],["true","Mixed"]],String(s.mixed))
+    ],v=>{state.settings={...s,...v,base:Number(v.base),mixed:v.mixed==="true"};persist();home();},"Apply");
+}
+function history(){
+    if(!state.history.length){
+        panel("History",area=>area.append(make("p","Calculations appear here after you press Enter.")));
+        return;
+    }
+    menu("History",[...state.history].reverse().map(item=>[item.source,()=>{
+        home();input.value=item.replay??item.source;input.setSelectionRange(input.value.length,input.value.length);
+    },fmt(item.value)]));
+}
+function memory(store=false){
+    const source=input.value.trim();
+    menu(store?"Store result":"Variables",registerNames.map(name=>[name,()=>{
+        if(!store){insertFromMenu(literal(state.memory[name]));return;}
+        try{
+            const value=source?evaluate(source):last()?.value??0;
+            state.memory[name]=value;persist();record((source||"Ans")+" → "+name,value);
+        }catch(e){home();error=e.message;render();}
+    },fmt(state.memory[name])]));
+}
+
+function clearVariables(){
+    menu("Clear variables",[
+        ["Clear x, y, z, t, a, b, c, d",()=>{state.memory=variableValues();persist();home();}],
+        ["Cancel",back]
+    ]);
+}
+
+function mathMenu(){
+    menu("Math",[
+        ["Number functions",()=>menu("Number functions",funcs([
+            ["Absolute","abs"],["Round","round","x, places"],["Integer part","trunc"],["Fractional part","fracpart"],["Floor","floor"],
+            ["Ceiling","ceil"],["Minimum","min"],["Maximum","max"],["Modulo","mod","x, divisor"],["Greatest common divisor","gcd"],
+            ["Least common multiple","lcm"],["Prime factors","factor"],["Sum list","sum"],["Product of list","prod"]
+        ]))],
+        ["Calculus",()=>menu("Calculus",[
+            ["Derivative at x",()=>calculus("diff")],["Definite integral",()=>calculus("integral")],
+            ["Sum over x",()=>calculus("sigma")],["Product over x",()=>calculus("product")]
+        ])],
+        ["Angles and coordinates",angles],["Complex numbers",complexMenu],
+        ["Tests and integer logic",logic],["Probability and random",probability],
+        ["Equation solvers",solveMenu],["Matrices",()=>objects(true)],["Vectors",()=>objects(false)],
+        ["Physical constants",constants],["Unit conversions",conversions],["Evaluate with variables",substitute]
+    ]);
+}
+function angleInput(){
+    const prompt="Degrees, arcminutes and arcseconds";
+    form(prompt,[field("d","Degrees","0"),field("m","Minutes","0"),field("s","Seconds","0")],v=>{
+        const source="dms("+[v.d,v.m,v.s].join(",")+")";record(source,evaluate(source));
+    });
+}
+function angles(){
+    menu("Angles and coordinates",[
+        ["Enter ° ′ ″",angleInput],
+        ["Show result in ° ′ ″",()=>{
+            const value=last()?.value;
+            try{Calc.real(value);record("Angle in ° ′ ″",value,"DMS",literal(value));}catch(e){home();error=e.message;render();}
+        }],
+        ...tokens([["Degrees","°"],["Input in radians","rad("],["Input in gradians","grad("]]),
+        ...funcs([["Polar to x","rectx","r, θ"],["Polar to y","recty","r, θ"],["Magnitude","polr","x, y"],["Angle","poltheta","x, y"]])
+    ]);
+}
+function complexMenu(){
+    menu("Complex numbers",[
+        ...tokens([["Imaginary unit","i"]]),
+        ...funcs([["Magnitude","abs"],["Angle","arg"],["Real part","re"],["Imaginary part","im"],["Conjugate","conj"],["Polar entry","polar","r, θ"]])
+    ]);
+}
+function logic(){
+    menu("Tests and integer logic",[
+        ["Convert number base",()=>form("Number base conversion",[
+            field("value","Whole number",input.value||"0"),choose("base","From",[["10","DEC"],["16","HEX"],["2","BIN"],["8","OCT"]],String(state.settings.base))
+        ],v=>{
+            const x=Calc.real(Calc.evaluate(v.value,{...props(),base:Number(v.base)}));
+            if(!Number.isSafeInteger(x))throw new Error("Enter a whole number.");
+            tableView("Number base conversion",["Base","Value"],[["DEC",10],["HEX",16],["BIN",2],["OCT",8]]
+                .map(([label,base])=>[label,Calc.format(x,{...Calc.defaults,base})]));
+        },"Convert")],
+        ...["=","!=","<",">","<=",">=","and","or","xor","xnor","nand"].map(x=>[x,()=>insertFromMenu(" "+x+" ",true)]),
+        ...funcs([["Bitwise complement","not"],["Two’s complement","twos"]]),
+        ["Hex digits",()=>menu("Hex digits",[..."ABCDEF"].map(x=>[x,()=>insertFromMenu(x)]))]
+    ]);
+}
+function probability(){
+    menu("Probability and random",[
+        ...funcs([["Combinations","ncr","n, r"],["Permutations","npr","n, r"],["Random integer","randint","min, max"]]),
+        ["Factorial",()=>insertFromMenu("!",true)],...tokens([["Random value","rand()"]]),
+        ["Set random seed",()=>form("Random seed",[field("seed","Seed","1")],v=>{
+            seedRandom(number(v.seed));persist();home();
+        },"Set seed")],
+        ["Distributions",distributions]
+    ]);
+}
+function calculus(name){
+    const title={diff:"Derivative at x",integral:"Definite integral",sigma:"Sum over x",product:"Product over x"}[name];
+    const integral=name==="integral", diff=name==="diff";
+    form(title,[field("expression","f(x)","",diff?"x^3":"x^2"),
+        field("a",diff?"At x":"From","0"),...(diff?[]:[field("b","To","1")]),
+        ...(diff||integral?[choose("variable","Variable",registerNames,"x")]:[]),
+        ...(diff?[field("h","Step (optional)","","Automatic")]:[])],v=>{
+        if(!v.expression)throw new Error("Enter f(x).");
+        const args=[v.expression,v.a];
+        if(!diff)args.push(v.b);
+        if((diff||integral)&&(v.variable!=="x"||v.h))args.push(v.variable);
+        if(diff&&v.h)args.push(v.h);
+        const source=name+"("+args.join(",")+")";
+        record(source,evaluate(source));
+    });
+}
+function substitute(){
+    form("Evaluate with variables",[
+        field("expression","Expression",input.value,"2*x+z"),
+        ...registerNames.map(name=>field(name,name,literal(state.memory[name])))
+    ],v=>{
+        const ctx=props();
+        for(const name of registerNames)if(v[name])ctx.vars[name]=evaluate(v[name]);
+        record(v.expression,Calc.evaluate(v.expression,ctx));
+    });
+}
+function solveMenu(){
+    menu("Equation solvers",[["Numeric equation",numeric],["Quadratic",()=>poly(2)],["Cubic",()=>poly(3)],
+        ["2 × 2 linear system",()=>system(2)],["3 × 3 linear system",()=>system(3)]]);
+}
+function numeric(){
+    form("Numeric equation",[
+        field("equation","Equation","","x^2 = 2"),
+        choose("variable","Solve for",registerNames,"x"),field("guess","Starting value","1")
+    ],v=>{
+        const [solution,residual]=Calc.solveEquation(v.equation,v.variable,number(v.guess),props());
+        state.memory[v.variable]=solution;persist();
+        tableView("Solution",["Variable","Value"],[[v.variable,solution],["Left − right",residual]]);
+    },"Solve");
+}
+function poly(degree){
+    const fields=Array.from({length:degree+1},(_,i)=>field("c"+i,i===degree?"Constant":degree-i===1?"x coefficient":"x^"+(degree-i)+" coefficient",i===0?"1":"0"));
+    form(degree===2?"Quadratic":"Cubic",fields,v=>{
+        const values=fields.map(f=>number(v[f.id]));
+        const roots=Calc.polynomial(values);
+        tableView("Polynomial roots",["Root","Value"],roots.map((x,i)=>["x"+(i+1),fmt(x)]));
+    },"Solve");
+}
+function system(size){
+    const alphabet=["x","y","z"].slice(0,size);
+    const fields=alphabet.map((_,i)=>field("r"+i,"Equation "+(i+1),Array.from({length:size+1},(_,j)=>i===j?"1":"0").join(", ")));
+    form(size+" × "+size+" system",fields,v=>{
+        const rows=fields.map(f=>readList(v[f.id]));
+        if(rows.some(r=>r.length!==size+1))throw new Error("Enter "+size+" coefficients and the right-hand side in each row.");
+        const roots=Calc.linear(rows.map(row=>row.slice(0,size)),rows.map(row=>row[size]));
+        for(const [i,key] of alphabet.entries())state.memory[key]=roots[i];
+        persist();tableView("Linear system solution",["Variable","Value"],roots.map((x,i)=>[alphabet[i],x]));
+    },"Solve");
+}
+function readList(source){
+    if(!source)return [];
+    const value=evaluate(source.startsWith("[")?source:"["+source.replace(/\n+/g,",")+"]");
+    if(!Array.isArray(value)||value.some(x=>typeof x!=="number"))throw new Error("Enter a list of real values separated by commas.");
+    return value;
+}
+function data(){
+    menu("Data lists",[
+        ...state.lists.map((list,i)=>["Edit L"+(i+1),()=>form("List L"+(i+1),[
+            {...field("list","Values",list.join(", "),"1, 2, 3"),multiline:true},
+            field("formula","Optional formula in x","","2*x")
+        ],v=>{
+            const convert=v.formula?Calc.parse(v.formula,state.settings.base,state.settings.style):null;
+            const entries=readList(v.list);
+            state.lists[i]=convert?entries.map(x=>Calc.real(Calc.evaluate(convert,{...props(),vars:{...props().vars,x}}))):entries;
+            persist();back();
+        },"Save list"),list.length+" values"]),
+        ["Use list in expression",()=>menu("Insert list",tokens([["List L1","l1"],["List L2","l2"],["List L3","l3"]]))],
+        ["Statistics",statistics],["Distributions",distributions]
+    ]);
+}
+function statistics(){
+    const source=["L1","L2","L3"];
+    const selection=(id,label,value)=>choose(id,label,source,value);
+    const index=s=>Number(s.slice(1))-1;
+    const list=s=>state.lists[index(s)];
+    const stamp=(title,rows)=>{
+        state.statVars=rows;persist();tableView(title,["Statistic","Value"],rows);
+    };
+    const stats=two=>form(two?"Two-variable statistics":"One-variable statistics",[
+        selection("x","X list","L1"),...(two?[selection("y","Y list","L2")]:[]),
+        choose("w","Frequency",["None",...source],"None")
+    ],v=>stamp("Statistical summary",Calc.summary(list(v.x),v.y?list(v.y):null,v.w==="None"?null:list(v.w))));
+    menu("Statistics",[
+        ["1-variable statistics",()=>stats(false)],["2-variable statistics",()=>stats(true)],
+        ["Regression",()=>form("Regression",[
+            choose("type","Fit",["Linear","Quadratic","Cubic","Logarithmic","Exponential","Power"],"Linear"),
+            selection("x","X list","L1"),selection("y","Y list","L2"),
+            choose("store","Save to f(x)",["No","Yes"],"No")
+        ],v=>{
+            const rows=Calc.regress(v.type,list(v.x),list(v.y));
+            if(v.store==="Yes"){
+                const [a,b,c,d]=rows.map(([,value])=>literal(value));
+                const polynomial={Linear:a+"*x+("+b+")",Quadratic:a+"*x^2+("+b+")*x+("+c+")",
+                    Cubic:a+"*x^3+("+b+")*x^2+("+c+")*x+("+d+")"};
+                const functions={Logarithmic:a+"+("+b+")*ln(x)",Power:a+"*x^("+b+")",Exponential:a+"*"+b+"^x"};
+                state.table.expression=polynomial[v.type]??functions[v.type];
+            }
+            stamp(v.type+" fit",rows);
+        })],
+        ["Distributions",distributions],
+        ["Recall statistics",()=>{
+            if(!state.statVars.length){panel("Statistics",area=>area.append(make("p","Calculate statistics or run a regression first.")));return;}
+            menu("Recall statistics",state.statVars.filter(([,x])=>x!==null).map(([name,x])=>[name,()=>insertFromMenu("("+literal(x)+")"),fmt(x)]));
+        }]
+    ]);
+}
+function distributions(){
+    const entries=[
+        ["Normal density","normalpdf",["x","Mean","Std. deviation"],["0","0","1"]],
+        ["Normal probability","normalcdf",["Lower","Upper","Mean","Std. deviation"],["-1","1","0","1"]],
+        ["Inverse normal","invnorm",["Probability","Mean","Std. deviation"],["0.95","0","1"]],
+        ["Binomial mass","binompdf",["Trials","Probability","Successes"],["10","0.5","5"]],
+        ["Binomial cumulative","binomcdf",["Trials","Probability","Successes ≤"],["10","0.5","5"]],
+        ["Poisson mass","poissonpdf",["Rate","Count"],["3","2"]],
+        ["Poisson cumulative","poissoncdf",["Rate","Count ≤"],["3","2"]]
+    ];
+    menu("Distributions",entries.map(([label,fn,names,defaults])=>[label,()=>form(label,names.map((name,i)=>field(String(i),name,defaults[i])),v=>{
+        const source=fn+"("+names.map((_,i)=>v[i]).join(",")+")";record(source,evaluate(source));
+    })]));
+}
+function functionTable(){
+    const t=state.table;
+    form("Function table",[
+        field("expression","f(x)",t.expression),field("start","Start",t.start),field("step","Step",t.step),
+        field("rows","Rows",t.rows),field("values","Custom X values",t.values,"Optional comma-separated list")
+    ],v=>{
+        const expression=Calc.parse(v.expression,state.settings.base,state.settings.style), ctx=props();
+        let x;
+        if(v.values)x=readList(v.values);
+        else{
+            const n=number(v.rows), start=number(v.start),step=number(v.step);
+            if(!Number.isInteger(n)||n<1||n>200||step===0)throw new Error("Use 1–200 rows and a nonzero step.");
+            x=Array.from({length:n},(_,i)=>start+i*step);
+        }
+        state.table=v;persist();
+        tableView("Function table",["x","f(x)"],x.map(x=>{
+            try{return [x,Calc.evaluate(expression,{...ctx,vars:{...ctx.vars,x}})];}
+            catch{return [x,"Undefined"];}
+        }));
+    },"Show table");
+}
+function objects(matrix){
+    const keys=matrix?["ma","mb","mc"]:["va","vb","vc"], name=matrix?"Matrix":"Vector";
+    menu(name+" tools",[
+        ...keys.flatMap((id,i)=>[
+            ["Insert "+name+" "+"ABC"[i],()=>insertFromMenu(id)],
+            ["Edit "+name+" "+"ABC"[i],()=>form(name+" "+"ABC"[i],[field("value","Values",literal(state.objects[id]))],v=>{
+                const value=matrix?evaluate(v.value):readList(v.value);
+                if(!Array.isArray(value)||!value.length||matrix&&(!Array.isArray(value[0])||value.length>10||value[0].length>10||
+                    value.some(row=>!Array.isArray(row)||row.length!==value[0].length||row.some(x=>typeof x!=="number"))))
+                    throw new Error(matrix?"Enter a rectangular matrix such as [[1,2],[3,4]].":"Enter a nonempty vector.");
+                state.objects[id]=value;persist();back();
+            },"Save")]
+        ]),
+        ...funcs(matrix?[["Transpose","transpose"],["Determinant","det"],["Inverse","inverse"],["Row reduction","rref"],["Identity matrix","identity"]]:
+            [["Dot product","dot"],["Cross product","cross"],["Magnitude","abs"],["Unit vector","unit"]]),
+        ...tokens([["Begin list or matrix","["],["End list or matrix","]"],["Matrix row separator",";"]])
+    ]);
+}
+function constants(){
+    const labels=[["c0","Speed of light"],["g0","Standard gravity"],["h0","Planck constant"],["qe","Elementary charge"],["na","Avogadro constant"],
+        ["kb","Boltzmann constant"],["grav","Gravitational constant"],["me","Electron mass"],["rgas","Gas constant"]];
+    menu("Physical constants",labels.map(([id,name])=>[name,()=>insertFromMenu(id),fmt(Calc.constants[id],true)]));
+}
+function conversions(){
+    form("Convert units",[
+        field("value","Value",input.value||fmt(last()?.value??0,true).replace("ᴇ","E")),
+        choose("pair","Units",Calc.conversions.map(([a,b],i)=>[String(i),a+" ↔ "+b]),"0"),
+        choose("direction","Direction",[["forward","Left → right"],["reverse","Right → left"]],"forward")
+    ],v=>{
+        const [a,b,k,offset=0]=Calc.conversions[Number(v.pair)], x=number(v.value), forward=v.direction==="forward";
+        const answer=forward?k*x+offset:(x-offset)/k;
+        record(v.value+" "+(forward?a+" → "+b:b+" → "+a),answer,null,literal(answer));
+    });
+}
+function storedOperation(set){
+    if(set){
+        form("Store operation",[field("expression","Expression in Ans",state.operation,"ans*1.025")],v=>{
+            const expression=/^[+*/^−-]/.test(v.expression)?"ans"+v.expression:v.expression;
+            Calc.parse(expression,state.settings.base,state.settings.style);
+            state.operation=expression;persist();home();
+        },"Store");
+        return;
+    }
+    try{
+        const context=props();
+        if(input.value.trim())context.vars.ans=evaluate(input.value);
+        record(state.operation,Calc.evaluate(state.operation,context));
+    }catch(e){error=e.message;render();}
+}
+function help(){
+    panel("Keyboard shortcuts",area=>{
+        for(const text of ["Enter calculates. Escape goes back or clears the entry. Backspace deletes.",
+            "F2 toggles Shift. Use the upper key labels for shifted functions.",
+            "The up and down arrows recall calculations. Left and right edit the entry.",
+            "Try 2(3+4), sin(30), sqrt(2), or 1/3 + 1/6. Use Mode to change angle and number formats.",
+            "The arrow keys browse menus. Enter selects. Functions in Math include matrices, conversions and solvers."])
+            area.append(make("p",text));
+        $("back").focus({preventScroll:true});
+    });
+}
+function reset(){
+    menu("Reset calculator",[["Reset history, memory, lists and modes",()=>{state=blankState();overwrite=false;persist();clear();home();}],["Cancel",back]]);
+}
+
+function fractionEntry(mixed=false){
+    const target=workingInput(), prior=target?.value.slice(0,target.selectionStart)??"";
+    if(!mixed&&(/[\w.)\]²³π!°%]$/.test(prior)||target!==input)){put("/",{operator:true});return;}
+    form(mixed?"Mixed fraction":"Fraction",[
+        ...(mixed?[field("whole","Whole","0")]:[]),field("num","Numerator",""),field("den","Denominator","")
+    ],v=>{
+        if(!v.num||!v.den)throw new Error("Enter a numerator and denominator.");
+        home();
+        put(mixed?"mixed("+v.whole+","+v.num+","+v.den+")":"(("+v.num+")/("+v.den+"))");
+    },"Insert");
+}
+
+function baseMenu(){
+    menu("Number base",[
+        ...[[10,"DEC"],[16,"HEX"],[2,"BIN"],[8,"OCT"]].map(([base,label])=>[label,()=>{
+            state.settings.base=base;persist();home();
+        },state.settings.base===base?"Selected":""]),
+        ["Convert and use logic",logic]
+    ]);
+}
+
+function contrast(delta){
+    state.contrast=Math.max(-3,Math.min(3,state.contrast+delta));persist();render();
+}
+function toggleMixed(){
+    state.settings.mixed=!state.settings.mixed;decimalView=false;persist();render();
+}
+function systemMenu(){
+    menu("Linear systems",[["2 × 2",()=>system(2)],["3 × 3",()=>system(3)]]);
+}
+function polynomialMenu(){
+    menu("Polynomial solvers",[["Quadratic",()=>poly(2)],["Cubic",()=>poly(3)]]);
+}
+
+const literalKey=text=>()=>put(text);
+const op=text=>()=>put(text,{operator:true});
+const run=(label,handler,alternate,altHandler,kind="")=>({label,handler,alternate,altHandler,kind});
+const digit=(n,alternate,fn)=>run(n,literalKey(n),alternate,fn,"digit");
+function cycleFunctions(name){nextCycle(name,[name+"(","a"+name+"(",name+"h(","a"+name+"h("]);}
+const arrows=["left","up","down","right"].map((dir,i)=>run(["◀","▲","▼","▶"][i],
+    ()=>navigate(dir),i===0?"Start":i===3?"End":"",()=>navigate(dir,true),"operator"));
+const shiftKey=run("2nd",()=>{shift=!shift;render();},null,null,"shift");
+const keyRows=[
+    [shiftKey,run("Mode",showMode,"Quit",home),run("Del",removeCharacter,"Insert",()=>{overwrite=!overwrite;})],
+    [run("ln log",()=>nextCycle("log",["ln(","log("]),"d/dx",()=>calculus("diff")),
+        run("Math",mathMenu,"Matrix",()=>objects(true)),run("Data",data,"Stat / Distr",statistics)],
+    [run("eˣ 10ˣ",()=>nextCycle("antilog",["exp(","10^("]),"∫",()=>calculus("integral")),
+        run("EE",literalKey("E"),"Vector",()=>objects(false)),run("! nCr nPr",()=>nextCycle("probability",["!"," ncr "," npr "],true),"Random",probability),
+        run("Table",functionTable,"Expr-eval",substitute),run("Clear",clear)],
+    [run("π e i",()=>nextCycle("constants",["π","e","i"]),"Complex",complexMenu),
+        run("sin",()=>cycleFunctions("sin"),"Num-solv",numeric),
+        run("cos",()=>cycleFunctions("cos"),"Poly-solv",polynomialMenu),
+        run("tan",()=>cycleFunctions("tan"),"Sys-solv",systemMenu),run("÷",op("/"),"%",op("%"),"operator")],
+    [run("xʸ",op("^"),"ⁿ√",()=>{
+        const target=workingInput();
+        if(target?.value||target===input&&last())put(" root ",{operator:true});else put("root(");
+    }),run("n/d",()=>fractionEntry(),"Un/d",()=>fractionEntry(true)),
+        run("(",literalKey("("),"Constants",constants),run(")",literalKey(")"),"Op",()=>storedOperation(false)),
+        run("×",op("*"),"Set op",()=>storedOperation(true),"operator")],
+    [run("x²",op("²"),"√",literalKey("sqrt(")),digit("7","n/d ⇄ Un/d",toggleMixed),
+        digit("8","Convert",conversions),digit("9","Base n",baseMenu),run("−",op("-"),"Contrast −",()=>contrast(-1),"operator")],
+    [run("Vars",()=>nextCycle("variables",registerNames),"Clear var",clearVariables),
+        digit("4","D",literalKey("D")),digit("5","E",literalKey("E")),digit("6","F",literalKey("F")),
+        run("+",op("+"),"Contrast +",()=>contrast(1),"operator")],
+    [run("STO",()=>memory(true),"Recall",()=>memory()),
+        digit("1","A",literalKey("A")),digit("2","B",literalKey("B")),digit("3","C",literalKey("C")),
+        run("≈ ⇄",()=>{decimalView=!decimalView;render();},"F ⇄ D",()=>{decimalView=!decimalView;render();},"operator")],
+    [run("On",()=>{powered=true;home();},"Off",()=>{powered=false;home();}),
+        digit("0","Reset",reset),digit(".",",",literalKey(",")),run("(−)",literalKey("-"),"Ans",literalKey("ans")),
+        run("Enter",calculate,null,null,"enter")]
+];
+
+function tap(key){
+    if(!powered){if(key.label==="On")key.handler();return;}
+    const alternate=shift&&key.label!=="2nd";
+    if(alternate){
+        shift=false;
+        (key.altHandler??key.handler)();
+    }else if(menuItems.length&&/^[1-9]$/.test(key.label))menuItems[Number(key.label)-1]?.action();
+    else key.handler();
+    render();
+}
+function keypad(root,keys){
+    for(const key of keys){
+        const main=make("span",key.label), alt=make("span",key.alternate??"", "alt");
+        alt.setAttribute("aria-hidden","true");
+        const button=make("button",undefined,"key"+(key.kind?" "+key.kind:""));
+        button.type="button";button.title=key.alternate?key.label+" / "+key.alternate:key.label;
+        button.setAttribute("aria-label",key.label);
+        if(key.label==="2nd")button.id="shift-key";
+        button.append(alt,main);
+        button.addEventListener("pointerdown",e=>e.preventDefault());
+        button.addEventListener("click",()=>tap(key));
+        root.append(button);
+    }
+}
+const arrowPad=make("div",undefined,"arrows"), keypadGrid=$("keypad");
+keypad(arrowPad,arrows);keypadGrid.append(arrowPad);
+for(const keys of keyRows)keypad(keypadGrid,keys);
+$("history").onclick=history;$("help").onclick=help;$("back").onclick=back;
+input.addEventListener("input",()=>{cycle=null;historyIndex=-1;error="";render();});
+input.addEventListener("click",()=>{cycle=null;});
+document.addEventListener("keydown",e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+    const {key,target}=e;
+    if(key==="F2"&&powered){e.preventDefault();tap(shiftKey);return;}
+    if(!powered)return;
+    if(key==="Escape"){e.preventDefault();clear();return;}
+    const formControl=target.matches("input,select,textarea")&&target!==input;
+    if(formControl)return;
+    if(key==="Enter"&&!target.matches("button")){e.preventDefault();calculate();return;}
+    if(menuItems.length&&/^[1-9]$/.test(key)){
+        e.preventDefault();menuItems[Number(key)-1]?.action();return;
+    }
+    if(key==="Enter"&&target===$("back")&&menuItems.length){e.preventDefault();calculate();return;}
+    if(key.startsWith("Arrow")&&(!["ArrowLeft","ArrowRight"].includes(key)||panels.length||shift)){
+        e.preventDefault();const jump=shift;shift=false;navigate(key.slice(5).toLowerCase(),jump);render();return;
+    }
+    if(!panels.length&&target!==input&&!target.matches("button")&&key.length===1){
+        e.preventDefault();put(key);
+    }
+});
+render();
+</script>
+</body>
+</html>
