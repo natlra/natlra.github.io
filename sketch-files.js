@@ -1,5 +1,5 @@
 import {add,sub,times,dist,dot,cross,length,mid,arc,atArc,boxShape,shapePoints,segments,splines,nearestSegment,
-  intersection,makeShape,validShape,dimensions,labelFor,resolve,rounded} from "./sketch-geometry.js";
+  intersection,makeShape,validShape,dimensions,dimensionPoints,offsetGeometry,labelFor,resolve,rounded} from "./sketch-geometry.js?v=2";
 import {readImage,zip,saveBlob} from "./web-codecs.js";
 
 const f=n=>Number(n.toFixed(10)).toString();
@@ -110,7 +110,15 @@ export function marks(project,size) {
   }
   for(const c of project.constraints.filter(c=>dimensions.includes(c.kind))){
     const g=c.refs.map(r=>resolve(project,r));
-    if(g.every(Boolean))mark(g[0].a,g[1]?.a??g[0].b,labelFor(c,project,g),c.place,c.kind,g);
+    if(g.some(r=>!r))continue;
+    const label=labelFor(c,project,g);
+    if(c.kind==="Offset"){
+      const {foot,target}=offsetGeometry(g);
+      mark(foot,target,label,c.place,"Length",g);
+    }else if(["Length","Width","Height"].includes(c.kind)){
+      const [a,b]=dimensionPoints(g);
+      mark(a,b,label,c.place,c.kind,g);
+    }else mark(g[0].a,g[1]?.a??g[0].b,label,c.place,c.kind,g);
   }
   return result;
 }

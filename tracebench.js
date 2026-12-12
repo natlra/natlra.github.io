@@ -1,14 +1,16 @@
-import {add,sub,times,dist,arc,segments,shapePoints,makeShape,validShape,nearestSegment,reflection,
-  moveVertex,removePart,parseValue,resolve,edgeRef,refEqual,pointRef,branchFor,measured,labelFor,relations,dimensions,solve,
-  perUnit,measurement,rounded} from "./sketch-geometry.js";
-import {svgExport,dxfExport,exported,readProject,saveProject} from "./sketch-files.js";
-import {SketchView} from "./sketch-view.js";
+import {add,sub,times,dist,cross,arc,segments,shapePoints,makeShape,validShape,nearestSegment,reflection,
+  moveVertex,removePart,parseValue,resolve,edgeRef,axisRef,refEqual,pointRef,branchFor,measured,labelFor,relations,dimensions,
+  dimensionPoints,seedAxisRelation,solve,
+  perUnit,measurement,rounded} from "./sketch-geometry.js?v=2";
+import {svgExport,dxfExport,exported,readProject,saveProject} from "./sketch-files.js?v=2";
+import {SketchView} from "./sketch-view.js?v=2";
 import {readImage,readHeif,readPdf,rasterPdf,fontOutline,saveBlob} from "./web-codecs.js";
 
 const $=id=>document.getElementById(id), canvas=$("drawing"), view=new SketchView(canvas);
 const keys={v:"Select",c:"Calibrate",m:"Ruler",l:"Line",r:"Rectangle",q:"Square",o:"Circle",a:"Arc",s:"Spline",
   p:"Origin",i:"Mirror",t:"Relations",d:"Smart Dimension",x:"Text"};
-const names={FixPoint:"Fix point",Length:"Aligned",Width:"Horizontal",Height:"Vertical"};
+const names={FixPoint:"Fix point",Length:"Aligned",Width:"Horizontal",Height:"Vertical",Offset:"Distance between",
+  HorizontalAngle:"Horizontal angle"};
 const starter=()=>({origin:[0,0],scale:0,units:"mm",opacity:80,name:"",shapes:[],constraints:[]});
 let project=starter(), image=null, tool="Select", dirty=false, working=false, hover=null, pending=[], pick=[], choiceAxis=false,
   textTemplate=null, textJob=0, relocating=null, drag=null, panning=null, space=false, previewProject=null;
@@ -24,7 +26,7 @@ const el=(tag,text)=>{const element=document.createElement(tag);if(text!==undefi
 function button(text,action){const e=el("button",text);e.type="button";e.addEventListener("click",action);return e;}
 function option(select,value,text=value){const item=el("option",text);item.value=value;select.append(item);}
 for(const value of relations)option($("relation"),value,names[value]??value);
-for(const value of ["Auto",...dimensions])option($("dimension"),value,names[value]??value);
+for(const value of ["Auto",...dimensions,"HorizontalAngle"])option($("dimension"),value,names[value]??value);
 for(const [key,name] of Object.entries(keys)){
   const b=button(name,()=>selectTool(name));b.dataset.tool=name;b.title=name+" ("+key.toUpperCase()+")";$("tools").append(b);
 }
@@ -71,6 +73,17 @@ function refresh(){
       refresh();
     });
     b.setAttribute("aria-pressed",String(selection.has(shape.id)));row.append(b);objects.append(row);
+    b.addEventListener("contextmenu",event=>{
+      event.preventDefault();
+      contextAt(view.world(view.eventPoint(event)),view.eventPoint(event),{shape,vertex:-1,edge:-1});
+    });
+    b.addEventListener("keydown",event=>{
+      if(event.key==="ContextMenu"||event.shiftKey&&event.key==="F10"){
+        event.preventDefault();
+        const rect=b.getBoundingClientRect(), local=view.eventPoint({clientX:rect.left,clientY:rect.top});
+        contextAt(view.world(local),local,{shape,vertex:-1,edge:-1});
+      }
+    });
   });
   const obj=selectedShape();
   $("selection").textContent=selection.size>1?selection.size+" objects selected":obj?.kind==="Circle"?
@@ -89,7 +102,14 @@ function instructions(){
   if(tool==="Spline")return "Click curve points. Enter finishes the spline.";
   if(tool==="Mirror")return choiceAxis?"Click a straight segment, guide, or origin axis.":"Click objects to mirror, then choose an axis.";
   if(tool==="Text")return textTemplate?"Click to place outlined text.":"Choose text and size. Loading the outline font.";
-  if(tool==="Smart Dimension")return ready()?"Click where the dimension label should go.":pick.length?"Click the second target.":"Click a line, circle, arc, or the first of two points.";
+  if(tool==="Smart Dimension"){
+    if(ready())return canExtendDimension()?"Pick another point, segment, or axis. Click open space to label this length.":"Click where the dimension label should go.";
+    if(pick.length)return "Click the second point, segment, or origin axis.";
+    if(mode()==="HorizontalAngle")return "Click a segment to measure its angle from the X axis.";
+    if(mode()==="Angle")return "Click the first segment or origin axis.";
+    if(mode()==="Offset")return "Click a point, segment, or origin axis.";
+    return "Click a line, circle, arc, or the first of two points.";
+  }
   if(tool==="Relations"){
     if(relation()==="FixPoint")return "Click the point to lock.";
     if(["Coincident","Midpoint"].includes(relation()))return pick.length?"Click the geometry to attach to.":"Click a point or the origin.";
@@ -155,21 +175,33 @@ function finish(){
 }
 
 const dialog=$("dialog");
+let promptAction=null;
+function dismissDialog(accepted=false){
+  const action=promptAction;
+  promptAction=null;
+  dialog.close();
+  action?.resolve(accepted);
+}
+$("dialog-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(!promptAction)return;
+  if(event.submitter?.value==="cancel"){dismissDialog();return;}
+  try{
+    if(promptAction.onAccept())dismissDialog(true);
+  }catch(error){
+    $("field-error")?.remove();
+    const p=el("p",error.message);p.id="field-error";p.className="fine";p.setAttribute("role","alert");$("dialog-content").append(p);
+  }
+});
+dialog.addEventListener("cancel",event=>{
+  event.preventDefault();dismissDialog();
+});
 function ask(title,content,verb="Apply",onAccept=()=>true){
   if(dialog.open)return Promise.resolve(false);
   $("dialog-title").textContent=title;$("dialog-content").replaceChildren(...content);
-  $("dialog-accept").textContent=verb;dialog.returnValue="";
+  $("dialog-accept").textContent=verb;$("dialog-accept").disabled=false;
   return new Promise(resolve=>{
-    const form=$("dialog-form");
-    const submit=e=>{
-      if(e.submitter?.value==="cancel")return;
-      try{
-        if(!onAccept())e.preventDefault();
-      }catch(error){e.preventDefault();const previous=$("field-error");if(previous)previous.remove();
-        const p=el("p",error.message);p.id="field-error";p.className="fine";p.setAttribute("role","alert");$("dialog-content").append(p);}
-    };
-    form.addEventListener("submit",submit);
-    dialog.addEventListener("close",()=>{form.removeEventListener("submit",submit);resolve(dialog.returnValue==="ok");},{once:true});
+    promptAction={onAccept,resolve};
     dialog.showModal();
   });
 }
@@ -260,12 +292,15 @@ function eligible(ref){
   if(pick.some(r=>refEqual(ref,r)))return false;
   const g=resolve(project,ref);
   if(!g)return false;
-  const point=pointRef(ref), line=ref.part==="Segment", round=ref.part==="Round", first=!pick.length;
+  const point=pointRef(ref), line=g.part==="Segment", round=ref.part==="Round", first=!pick.length;
   if(tool==="Smart Dimension"){
     if(mode()==="Angle")return line;
+    if(mode()==="HorizontalAngle")return first&&line&&!g.axis;
     if(["Radius","Diameter"].includes(mode()))return round;
-    return point||first&&(line&&!g.infinite||mode()==="Auto"&&round);
+    if(!first&&pick[0].part==="Round")return false;
+    return point||line||first&&mode()==="Auto"&&round;
   }
+  if(ref.part==="Axis")return false;
   switch(relation()){
     case "Horizontal":case "Vertical":return point||first&&line;
     case "Coincident":return !first||point;
@@ -299,6 +334,16 @@ function pickReference(world){
       if(eligible(ref)&&dist(world,nearestSegment(world,...edges[i],s.infinite))<radius)return ref;
     }
   }
+  if($("guides").checked&&tool==="Smart Dimension"){
+    let nearest=null, distance=radius;
+    for(const name of ["X","Y"]){
+      const ref=axisRef(name);
+      if(!eligible(ref))continue;
+      const g=resolve(project,ref), separation=dist(world,nearestSegment(world,g.a,g.b,true));
+      if(separation<distance){nearest=ref;distance=separation;}
+    }
+    return nearest;
+  }
   return null;
 }
 function newConstraint(kind,refs,place,driven=false){
@@ -306,29 +351,43 @@ function newConstraint(kind,refs,place,driven=false){
   return {id:crypto.randomUUID(),kind,refs:refs.slice(),place:kind==="FixPoint"?g[0].a:place,driven,
     branch:branchFor(kind,g),unit:"",value:0,expression:""};
 }
-function ready(){return pick.length>1||pick.length===1&&!pointRef(pick[0])&&mode()!=="Angle";}
+function canExtendDimension(){
+  return pick.length===1&&pick[0].part==="Segment"&&mode()!=="HorizontalAngle"&&
+    !["Angle","Offset"].includes(mode())&&!resolve(project,pick[0]).infinite;
+}
+function ready(){return pick.length>1||pick.length===1&&(mode()==="HorizontalAngle"||pick[0].part==="Round"||canExtendDimension());}
 function dimensionAt(p){
   if(!ready())return null;
   let kind=mode();
-  if(kind==="Auto"){
-    const [a,b]=pick.map(r=>resolve(project,r));
+  const refs=kind==="HorizontalAngle"?[axisRef("X"),...pick]:pick.slice();
+  const g=refs.map(r=>resolve(project,r)), [a,b]=g;
+  if(kind==="HorizontalAngle")kind="Angle";
+  else if(kind==="Auto"){
     if(a.part==="Round")kind=a.arc?"Radius":"Diameter";
+    else if(b&&a.part==="Segment"&&b.part==="Segment"&&
+      (a.axis&&b.axis||!a.axis&&!b.axis&&Math.abs(cross(a.d,b.d))>1e-3))kind="Angle";
+    else if(b&&g.some(r=>r.part==="Segment"))kind="Offset";
     else{
-      const q=b?.a??a.b;
-      const horizontal=p[0]>=Math.min(a.a[0],q[0])&&p[0]<=Math.max(a.a[0],q[0]);
-      const vertical=p[1]>=Math.min(a.a[1],q[1])&&p[1]<=Math.max(a.a[1],q[1]);
-      kind=horizontal&&!vertical&&Math.abs(a.a[0]-q[0])>1e-8?"Width":
-        vertical&&!horizontal&&Math.abs(a.a[1]-q[1])>1e-8?"Height":"Length";
+      const [start,end]=dimensionPoints(g);
+      const horizontal=p[0]>=Math.min(start[0],end[0])&&p[0]<=Math.max(start[0],end[0]);
+      const vertical=p[1]>=Math.min(start[1],end[1])&&p[1]<=Math.max(start[1],end[1]);
+      kind=horizontal&&!vertical&&Math.abs(start[0]-end[0])>1e-8?"Width":
+        vertical&&!horizontal&&Math.abs(start[1]-end[1])>1e-8?"Height":"Length";
     }
   }
-  return newConstraint(kind,pick,p,true);
+  if(kind==="Offset"&&!g.some(r=>r.part==="Segment"))kind="Length";
+  return newConstraint(kind,refs,p,true);
 }
+const sameTargets=(item,c)=>item.refs.length===c.refs.length&&item.refs.every(r=>c.refs.some(q=>refEqual(r,q)));
 function commitConstraint(c){
-  if(project.constraints.some(item=>item.id!==c.id&&item.kind===c.kind&&item.driven===c.driven&&
-    item.refs.length===c.refs.length&&item.refs.every(r=>c.refs.some(q=>refEqual(r,q)))))throw new Error("That constraint is already in the sketch.");
+  const existing=project.constraints.find(item=>item.id!==c.id&&item.kind===c.kind&&item.driven===c.driven&&sameTargets(item,c));
+  if(existing)throw new Error((names[existing.kind]??existing.kind)+" already exists on these targets. Open Sketch constraints to edit it.");
   const next=structuredClone(project), index=next.constraints.findIndex(item=>item.id===c.id);
   if(index<0)next.constraints.push(c);else next.constraints[index]=c;
-  const affected=c.refs.map(r=>resolve(project,r)?.owner).filter(Boolean), solved=solve(next,affected);
+  const affected=c.refs.map(r=>resolve(project,r)?.owner).filter(Boolean);
+  if(!c.driven&&affected.length===0)throw new Error("Select movable sketch geometry or use a reference dimension.");
+  let solved=solve(next,affected);
+  if(!solved&&index<0&&!c.driven&&seedAxisRelation(next,c))solved=solve(next,affected);
   if(!solved)throw new Error("Constraint conflict. The sketch kept its previous geometry.");
   apply(solved);
   notice(c.driven?"Reference dimension saved.":(names[c.kind]??c.kind)+" applied.");
@@ -353,13 +412,18 @@ async function editDimension(c){
   canvas.focus({preventScroll:true});
 }
 function chooseConstraint(p){
+  const hit=pickReference(p);
   if(tool==="Smart Dimension"&&ready()){
+    if(canExtendDimension()&&hit){pick.push(hit);refresh();return;}
     const c=dimensionAt(p);pick=[];
-    if($("reference-dimension").checked){try{commitConstraint(c);}catch(error){notice(error.message);}}
-    else void editDimension(c);
+    const reference=$("reference-dimension").checked;
+    const candidates=project.constraints.filter(item=>dimensions.includes(item.kind)&&item.driven===reference&&sameTargets(item,c));
+    const existing=candidates.find(item=>item.kind===c.kind)??(mode()==="Auto"&&candidates.length===1?candidates[0]:null);
+    if(reference){
+      try{commitConstraint(existing?{...existing,place:c.place}:c);}catch(error){notice(error.message);}
+    }else void editDimension(existing??c);
     refresh();return;
   }
-  const hit=pickReference(p);
   if(!hit){notice("Choose eligible sketch geometry.");return;}
   pick.push(hit);
   const kind=relation();
@@ -370,17 +434,31 @@ function chooseConstraint(p){
   refresh();
 }
 function removeConstraint(c) {
-  const next=structuredClone(project);next.constraints=next.constraints.filter(item=>item.id!==c.id);apply(next);notice("Constraint removed.");
+  const next=structuredClone(project);next.constraints=next.constraints.filter(item=>item.id!==c.id);
+  pick=[];previewProject=null;
+  apply(next);notice((names[c.kind]??c.kind)+" removed.");
 }
 async function showConstraints(){
+  pick=[];pending=[];previewProject=null;refresh();
   const list=el("select");list.size=Math.min(9,Math.max(2,project.constraints.length));list.style.width="100%";
+  list.setAttribute("aria-label","Sketch constraint to manage");
   for(const c of project.constraints){
     const name=dimensions.includes(c.kind)?(names[c.kind]??c.kind)+" "+labelFor(c,project):names[c.kind]??c.kind;
-    option(list,c.id,name);
+    const targets=c.refs.map(ref=>{
+      if(ref.part==="Axis")return ref.a+" axis";
+      if(ref.part==="Origin")return "origin";
+      const owner=resolve(project,ref)?.owner, index=project.shapes.findIndex(shape=>shape.id===owner);
+      return index<0?"point":"object "+(index+1);
+    });
+    option(list,c.id,name+" · "+targets.join(", "));
   }
   list.selectedIndex=0;
-  const editing={id:null};const remove=button("Remove",()=>{const c=project.constraints.find(c=>c.id===list.value);if(c){removeConstraint(c);dialog.close();}});
-  const reference=button("Make reference",()=>{const c=project.constraints.find(c=>c.id===list.value);if(c){commitConstraint({...c,driven:true});dialog.close();}});
+  const remove=button("Remove",()=>{const c=project.constraints.find(c=>c.id===list.value);if(c){removeConstraint(c);dismissDialog();}});
+  const reference=button("Make reference",()=>{
+    const c=project.constraints.find(c=>c.id===list.value);
+    if(!c)return;
+    try{commitConstraint({...c,driven:true});dismissDialog();}catch(error){notice(error.message);}
+  });
   function sync(){
     const c=project.constraints.find(c=>c.id===list.value);
     $("dialog-accept").disabled=!c||!dimensions.includes(c.kind);
@@ -388,9 +466,10 @@ async function showConstraints(){
   }
   list.addEventListener("change",sync);
   const row=el("div");row.className="row";row.append(reference,remove);
-  const wait=ask("Sketch constraints",[list,row],"Edit dimension",()=>{editing.id=list.value;return true;});sync();
-  await wait;$("dialog-accept").disabled=false;
-  const c=project.constraints.find(c=>c.id===editing.id);if(c&&dimensions.includes(c.kind))await editDimension(c);
+  const wait=ask("Sketch constraints",[list,row],"Edit dimension");sync();
+  if(await wait){
+    const c=project.constraints.find(c=>c.id===list.value);if(c&&dimensions.includes(c.kind))await editDimension(c);
+  }
 }
 function mirrorAxis(p){
   const hit=view.locate(project,p,false,$("guides").checked,s=>s.kind!=="Ruler"&&segments(s).length>0);
@@ -423,7 +502,7 @@ function deleteGeometry(id,target){
   if(index<0)return;
   const fragments=target?removePart(next.shapes[index],target.vertex,target.edge):[];
   next.shapes.splice(index,1,...fragments);
-  const n=next.constraints.length;prune(next);apply(next);
+  const n=next.constraints.length;prune(next);pick=[];previewProject=null;apply(next);
   if(n>next.constraints.length)notice("Removed the geometry and its attached constraints.");
 }
 function transformTarget(shape,target,p){
@@ -455,26 +534,29 @@ function convertLine(shape,kind,infinite=false){
   if(solved)apply(solved);else notice("Remove the driving dimension before making an infinite guide.");
 }
 function closeMenu(){$("sketch-menu").hidden=true;}
-function contextAt(p,local){
+function contextAt(p,local,object=null){
   const menu=$("sketch-menu");menu.replaceChildren();
   const addAction=(text,action)=>menu.append(button(text,()=>{closeMenu();action();}));
-  const dim=view.dimensionAt(local);
+  const dim=object?null:view.dimensionAt(local);
   if(dim){
     addAction(dim.driven?"Make driving":"Edit dimension",()=>void editDimension(dim));
     if(!dim.driven)addAction("Make reference",()=>commitConstraint({...dim,driven:true}));
     addAction("Delete dimension",()=>removeConstraint(dim));
   }else{
-    const hit=view.locate(project,p,true,$("guides").checked);
+    const hit=object??view.locate(project,p,true,$("guides").checked);
     if(hit){
       const {shape,vertex,edge}=hit;
       if(!selection.has(shape.id))selection=new Set([shape.id]);
-      const label=vertex>=0?"point":"segment";
+      const label=object?"object":vertex>=0?"point":"segment";
       addAction("Move "+label,()=>{
-        selectTool("Select");relocating={id:shape.id,vertex,edge,part:true,anchor:vertex>=0?shapePoints(shape)[vertex]:p};refresh();
+        selectTool("Select");relocating={id:shape.id,vertex,edge,part:!object,anchor:vertex>=0?shapePoints(shape)[vertex]:object?shape.points[0]:p};refresh();
       });
-      addAction("Delete "+(segments(shape).length>1||shape.kind==="Spline"?label:"object"),
-        ()=>deleteGeometry(shape.id,{vertex,edge}));
-      if(segments(shape).length>1||shape.kind==="Spline")addAction("Delete object",()=>deleteGeometry(shape.id));
+      if(object)addAction("Delete object",()=>deleteGeometry(shape.id));
+      else{
+        addAction("Delete "+(segments(shape).length>1||shape.kind==="Spline"?label:"object"),
+          ()=>deleteGeometry(shape.id,{vertex,edge}));
+        if(segments(shape).length>1||shape.kind==="Spline")addAction("Delete object",()=>deleteGeometry(shape.id));
+      }
       if(vertex>=0)addAction("Set origin at point",()=>originAt(shapePoints(shape)[vertex]));
       if(shape.kind==="Line")addAction("Convert to construction",()=>convertLine(shape,"Construction"));
       if(shape.kind==="Construction"){
@@ -486,6 +568,7 @@ function contextAt(p,local){
   }
   menu.hidden=false;menu.style.left=Math.max(0,Math.min(local[0],view.width-menu.offsetWidth-3))+"px";
   menu.style.top=Math.max(0,Math.min(local[1],view.height-menu.offsetHeight-3))+"px";refresh();
+  if(object)menu.firstElementChild?.focus({preventScroll:true});
 }
 function clickCanvas(p,event){
   if(relocating){
@@ -495,7 +578,11 @@ function clickCanvas(p,event){
   }
   if(tool==="Origin"){originAt(p);return;}
   if(tool==="Mirror"){mirrorClick(p);return;}
-  if(tool==="Relations"||tool==="Smart Dimension"){chooseConstraint(p);return;}
+  if(tool==="Relations"||tool==="Smart Dimension"){
+    const label=tool==="Smart Dimension"&&pick.length===0?view.dimensionAt(view.eventPoint(event)):null;
+    if(label)void editDimension(label);else chooseConstraint(p);
+    return;
+  }
   if(tool==="Text"){
     if(textTemplate)addShape({...textTemplate,id:crypto.randomUUID(),vertices:[crypto.randomUUID()],points:[p]});
     else notice("The text outline is still loading.");
@@ -560,8 +647,10 @@ canvas.addEventListener("pointercancel",()=>{drag=null;panning=null;previewProje
 canvas.addEventListener("pointerleave",()=>{hover=null;draw();});
 canvas.addEventListener("contextmenu",e=>{
   e.preventDefault();
+  const local=view.eventPoint(e);
+  if(view.dimensionAt(local)){clearAction();contextAt(view.world(local),local);return;}
   if(pending.length||pick.length||relocating){if(tool==="Spline"&&pending.length>=2)finish();else {clearAction();refresh();}return;}
-  const local=view.eventPoint(e);contextAt(view.world(local),local);
+  contextAt(view.world(local),local);
 });
 canvas.addEventListener("wheel",e=>{
   e.preventDefault();const p=view.eventPoint(e);

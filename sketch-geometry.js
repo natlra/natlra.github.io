@@ -141,14 +141,20 @@ export function parseValue(input, defaultUnit) {
   return {value,unit:suffix==='"'?"in":suffix==="°"?"deg":suffix??defaultUnit};
 }
 
-export const dimensions=["Length","Width","Height","Angle","Radius","Diameter"];
+export const dimensions=["Length","Width","Height","Offset","Angle","Radius","Diameter"];
 export const relations=["Horizontal","Vertical","Collinear","Parallel","Perpendicular","Coradial","Coincident","Midpoint","Tangent","FixPoint"];
 export const pointRef=r=>["Point","Origin","Center"].includes(r.part);
 export const edgeRef=(s,i)=>({part:"Segment",a:s.vertices[i],b:s.vertices[(i+1)%s.vertices.length]});
+export const axisRef=name=>({part:"Axis",a:name});
 export const refEqual=(a,b)=>a.part===b.part && (a.part==="Origin" || (a.a===b.a && a.b===b.b) ||
   a.part==="Segment"&&a.a===b.b&&a.b===b.a);
 export function resolve(project,ref) {
   if(ref.part==="Origin")return {part:"Origin",a:project.origin};
+  if(ref.part==="Axis"){
+    if(!["X","Y"].includes(ref.a))return null;
+    const d=ref.a==="X"?[1,0]:[0,-1];
+    return {part:"Segment",a:project.origin,b:add(project.origin,d),d,infinite:true,axis:ref.a};
+  }
   if(ref.part==="Round"||ref.part==="Center"){
     const s=project.shapes.find(s=>s.id===ref.a), a=s?.kind==="Arc"?arc(s.points):null;
     if(a)return {part:ref.part,a:a.center,r:a.radius,arc:a,owner:s.id};
@@ -165,9 +171,27 @@ export function resolve(project,ref) {
   return direction?{part:"Segment",a:p[first],b:p[second],d:direction,infinite:s.infinite,owner:s.id}:null;
 }
 const signed=(a,b)=>Math.atan2(cross(a.d,b.d),dot(a.d,b.d));
+const anchor=g=>g.part==="Segment"&&!g.infinite?mid(g.a,g.b):g.a;
+export function dimensionPoints(g) {
+  const [a,b]=g;
+  return b?[anchor(a),anchor(b)]:[a.a,a.b];
+}
+export function offsetGeometry(g) {
+  const [a,b]=g, primary=(a.axis||(!b.axis&&a.part==="Segment"))?a:b;
+  const target=anchor(primary===a?b:a);
+  return {direction:primary.d,origin:primary.a,target,foot:nearestSegment(target,primary.a,primary.b,true)};
+}
+const signedOffset=g=>{
+  const {direction,origin,target}=offsetGeometry(g);
+  return cross(direction,sub(target,origin));
+};
 export function branchFor(kind,g) {
   const [a,b]=g;
-  if(kind==="Width"||kind==="Height"){const d=sub(b?.a??a.b,a.a);return Math.sign(d[kind==="Width"?0:1])||1;}
+  if(kind==="Width"||kind==="Height"){
+    const [first,second]=dimensionPoints(g);
+    return Math.sign(second[kind==="Width"?0:1]-first[kind==="Width"?0:1])||1;
+  }
+  if(kind==="Offset")return Math.sign(signedOffset(g))||1;
   if(kind==="Angle"||kind==="Perpendicular")return Math.sign(signed(a,b))||1;
   if(kind==="Parallel"||kind==="Collinear")return dot(a.d,b.d)<-1e-12?-1:1;
   if(kind!=="Tangent")return 0;
@@ -179,7 +203,8 @@ export function measured(kind,g) {
   const [a,b]=g;
   if(kind==="Angle")return Math.abs(signed(a,b))*180/Math.PI;
   if(kind==="Radius"||kind==="Diameter")return a.r*(kind==="Diameter"?2:1);
-  const d=sub(b?.a??a.b,a.a);
+  if(kind==="Offset")return Math.abs(signedOffset(g));
+  const [first,second]=dimensionPoints(g), d=sub(second,first);
   return kind==="Width"?Math.abs(d[0]):kind==="Height"?Math.abs(d[1]):length(d);
 }
 export function labelFor(c,project,g=c.refs.map(r=>resolve(project,r))) {
@@ -204,7 +229,11 @@ function residual(c,g,scale,span) {
   const one=x=>[x/span], pair=p=>times(p,1/span);
   if(dimensions.includes(c.kind)){
     if(c.kind==="Angle")return [angle(c.branch*c.value*Math.PI/180)];
-    const actual=c.kind==="Width"?c.branch*d[0]:c.kind==="Height"?c.branch*d[1]:measured(c.kind,g);
+    let actual;
+    if(c.kind==="Width"||c.kind==="Height"){
+      const [first,second]=dimensionPoints(g), axis=c.kind==="Width"?0:1;
+      actual=c.branch*(second[axis]-first[axis]);
+    }else actual=c.kind==="Offset"?c.branch*signedOffset(g):measured(c.kind,g);
     return one(actual-(c.unit==="mm"?c.value/scale:c.value));
   }
   switch(c.kind){
@@ -335,4 +364,35 @@ export function solve(project,affected=null,preferred=null) {
     if(group.length&&!solveGroup(next,group,connected,preferred))return null;
   }
   return next.shapes.every(validShape)?next:null;
+}
+
+export function seedAxisRelation(project,constraint) {
+  const targetAxis=constraint.kind==="Horizontal"?0:constraint.kind==="Vertical"?1:-1;
+  if(targetAxis<0)return;
+  let ref=constraint.refs[0];
+  if(constraint.refs.length===2){
+    if(constraint.refs.some(r=>r.part!=="Point"))return;
+    ref={part:"Segment",a:ref.a,b:constraint.refs[1].a};
+  }
+  if(ref.part!=="Segment")return;
+  const segment=resolve(project,ref);
+  if(!segment||Math.abs(segment.d[1-targetAxis])<1e-8)return;
+  const shape=project.shapes.find(s=>s.id===segment.owner);
+  if(!shape)return;
+  const center=mid(segment.a,segment.b), target=targetAxis===0?[Math.sign(segment.d[0])||1,0]:[0,Math.sign(segment.d[1])||1];
+  const sine=cross(segment.d,target), cosine=dot(segment.d,target);
+  const rotate=p=>{
+    const v=sub(p,center);
+    return add(center,[v[0]*cosine-v[1]*sine,v[0]*sine+v[1]*cosine]);
+  };
+  if(boxShape(shape)){
+    const points=shapePoints(shape).map(rotate);
+    shape.kind="Polyline";shape.points=[...points,points[0].slice()];
+    return true;
+  }
+  const points=shape.points.slice(), first=shape.vertices.indexOf(ref.a), second=shape.vertices.indexOf(ref.b);
+  points[first]=rotate(points[first]);points[second]=rotate(points[second]);
+  if(shape.closed)points[points.length-1]=points[0].slice();
+  shape.points=points;
+  return true;
 }

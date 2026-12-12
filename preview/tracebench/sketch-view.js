@@ -1,6 +1,6 @@
 import {add,sub,times,dist,length,dot,arc,shapePoints,segments,splines,nearestSegment,intersection,rounded,
-  perUnit,resolve,dimensions} from "./sketch-geometry.js";
-import {bounds,outlinePath,marks} from "./sketch-files.js";
+  perUnit,resolve,dimensions} from "./sketch-geometry.js?v=2";
+import {bounds,outlinePath,marks} from "./sketch-files.js?v=2";
 
 const point=(path,method,p)=>path[method](...p);
 export function pathFor(shape){
