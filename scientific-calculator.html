@@ -54,7 +54,18 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     box-shadow: 0 22px 66px #0606069c;
 }
 .heading, .status-line, .tool-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.heading { margin-bottom: 16px; }
+.heading { margin-bottom: 5px; }
+.tool-nav { display: flex; gap: clamp(8px, 3vw, 16px); align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.tool-nav a { display: inline-flex; align-items: center; min-height: 32px; color: #dedede; font-size: .85rem; }
+.tool-nav a[aria-current="page"] { color: #fff; font-weight: 650; text-decoration: none; }
+.home-link {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+    margin-top: 12px; padding: 8px 16px; border-radius: 5px; color: #fff; background: #555; text-decoration: none;
+}
+.home-link:hover { background: #707070; }
+@media (min-width: 1040px) { .home-link { position: fixed; bottom: 20px; left: 20px; } }
+@media (pointer: coarse) { .tool-nav a { min-height: 44px; } }
+.keypad-target { outline: 2px solid #626262; outline-offset: 1px; }
 h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-spacing: -.035em; }
 .help {
     border: 1px solid #737373;
@@ -177,6 +188,11 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
             <h1>Scientific Calculator</h1>
             <button type="button" id="help" class="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
         </header>
+        <nav class="tool-nav" aria-label="Tools">
+            <a href="simulation04.html">TraceBench</a>
+            <a href="simulation05.html">PDF Combiner</a>
+            <a href="scientific-calculator.html" aria-current="page">Calculator</a>
+        </nav>
         <section class="screen" aria-label="Calculator display">
             <div class="status-line">
                 <span id="indicators">DEG</span>
@@ -196,6 +212,7 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
         <div id="keypad" class="keypad" aria-label="Calculator keypad"></div>
         <footer><kbd>Enter</kbd> Calculate <span>·</span> <kbd>↑</kbd> Recall <span>·</span> <kbd>F2</kbd> Shift</footer>
     </main>
+    <a class="home-link" href="index.html">Back to Home</a>
     <script>
 const Calc = (() => {
     const fail = message => { throw new Error(message); };
@@ -913,6 +930,17 @@ function workingInput(){
     const node=activeField??activeForm?.querySelector("input,textarea");
     return node&&node.matches("input,textarea")?node:null;
 }
+const coarsePointer=matchMedia("(pointer: coarse)");
+let touchKeypad=false;
+function focusEditor(field){
+    if(!touchKeypad&&!coarsePointer.matches)field.focus({preventScroll:true});
+}
+function selectFormInput(field){
+    activeField?.classList.remove("keypad-target");
+    activeField=field;
+    if(touchKeypad||coarsePointer.matches)field.classList.add("keypad-target");
+    focusEditor(field);
+}
 function put(text,{operator=false,replaceCycle=false}={}){
     const field=workingInput();
     if(!field)return;
@@ -923,7 +951,7 @@ function put(text,{operator=false,replaceCycle=false}={}){
     if(field===input&&!field.value&&operator&&last())text="ans"+text;
     if(field.value.length-end+start+text.length>1200)return;
     field.setRangeText(text,start,end,"end");
-    field.focus({preventScroll:true});
+    focusEditor(field);
     if(field===input){error="";historyIndex=-1;render();}
     return {field,start,end:start+text.length};
 }
@@ -932,12 +960,12 @@ function removeCharacter(){
     if(!field)return;
     const start=field.selectionStart,end=field.selectionEnd;
     if(start!==end||end<field.value.length)field.setRangeText("",start,start===end?end+1:end,"end");
-    field.focus({preventScroll:true});
+    focusEditor(field);
     cycle=null;error="";render();
 }
 function clear(){
     if(panels.length){back();return;}
-    input.value="";error="";cycle=null;historyIndex=-1;render();input.focus();
+    input.value="";error="";cycle=null;historyIndex=-1;render();focusEditor(input);
 }
 const pretty=source=>source.replace(/\bpi\b/gi,"π").replace(/\*/g,"×").replace(/\//g,"÷");
 function record(source,value,display=null,replay=source){
@@ -969,7 +997,7 @@ function recall(change){
     const item=state.history[historyIndex];
     input.value=item?.replay??item?.source??"";
     input.setSelectionRange(input.value.length,input.value.length);
-    input.focus({preventScroll:true});
+    focusEditor(input);
     error="";render();
 }
 function navigate(direction,jump=false){
@@ -981,15 +1009,24 @@ function navigate(direction,jump=false){
         return;
     }
     if(panels.length&&["up","down"].includes(direction)){
-        const fields=[...($("tool-body").querySelectorAll("input,select,textarea,button"))];
-        if(fields.length)fields[Math.min(fields.length-1,Math.max(0,fields.indexOf(document.activeElement)+step))].focus();
+        if(touchKeypad||coarsePointer.matches){
+            const fields=[...$("tool-body").querySelectorAll("input,textarea")];
+            if(fields.length){
+                const field=fields[Math.min(fields.length-1,Math.max(0,fields.indexOf(activeField)+step))];
+                selectFormInput(field);
+                field.scrollIntoView({block:"nearest"});
+            }
+        }else{
+            const fields=[...$("tool-body").querySelectorAll("input,select,textarea,button")];
+            if(fields.length)fields[Math.min(fields.length-1,Math.max(0,fields.indexOf(document.activeElement)+step))].focus();
+        }
         return;
     }
     if(["up","down"].includes(direction)){recall(step);return;}
     const field=workingInput();
     if(!field)return;
     const at=jump?step<0?0:field.value.length:Math.max(0,Math.min(field.value.length,field.selectionEnd+step));
-    field.focus();field.setSelectionRange(at,at);
+    focusEditor(field);field.setSelectionRange(at,at);
 }
 function nextCycle(key,items,operator=false){
     const field=workingInput();
@@ -1003,7 +1040,7 @@ function nextCycle(key,items,operator=false){
 
 function home(){
     panels=[];menuItems=[];activeForm=null;activeField=null;render();
-    if(powered)input.focus({preventScroll:true});
+    if(powered)focusEditor(input);
 }
 function back(){
     cycle=null;panels.pop();
@@ -1064,15 +1101,19 @@ function form(title,fields,run,verb="Calculate"){
         const ok=make("button",verb,"commit"), feedback=make("div",undefined,"form-error");
         ok.type="submit";feedback.setAttribute("role","alert");
         body.append(ok,feedback);area.append(body);
-        body.addEventListener("focusin",event=>{if(event.target.matches("input,textarea"))activeField=event.target;});
+        body.addEventListener("focusin",event=>{
+            if(!event.target.matches("input,textarea"))return;
+            activeField?.classList.remove("keypad-target");
+            activeField=event.target;
+        });
         body.addEventListener("submit",event=>{
             event.preventDefault();
             try{run(Object.fromEntries(Object.entries(values).map(([key,field])=>[key,field.value.trim()])));}
             catch(error){feedback.textContent=error.message;feedback.scrollIntoView({block:"nearest"});}
         });
         activeForm=body;
-        const first=body.querySelector("input,select,textarea");
-        first?.focus({preventScroll:true});
+        const first=body.querySelector("input,textarea");
+        if(first)selectFormInput(first);
     });
 }
 function tableView(title,head,rows){
@@ -1504,7 +1545,14 @@ function keypad(root,keys){
         button.setAttribute("aria-label",key.label);
         if(key.label==="2nd")button.id="shift-key";
         button.append(alt,main);
-        button.addEventListener("pointerdown",e=>e.preventDefault());
+        button.addEventListener("pointerdown",event=>{
+            event.preventDefault();
+            touchKeypad=event.pointerType==="touch"||event.pointerType==="pen";
+            if((touchKeypad||coarsePointer.matches)&&document.activeElement?.matches("input,textarea")){
+                document.activeElement.blur();
+                activeField?.classList.add("keypad-target");
+            }
+        });
         button.addEventListener("click",()=>tap(key));
         root.append(button);
     }
@@ -1523,7 +1571,7 @@ document.addEventListener("keydown",e=>{
     if(key==="Escape"){e.preventDefault();clear();return;}
     const formControl=target.matches("input,select,textarea")&&target!==input;
     if(formControl)return;
-    if(key==="Enter"&&!target.matches("button")){e.preventDefault();calculate();return;}
+    if(key==="Enter"&&!target.matches("button,a")){e.preventDefault();calculate();return;}
     if(menuItems.length&&/^[1-9]$/.test(key)){
         e.preventDefault();menuItems[Number(key)-1]?.action();return;
     }
@@ -1531,7 +1579,7 @@ document.addEventListener("keydown",e=>{
     if(key.startsWith("Arrow")&&(!["ArrowLeft","ArrowRight"].includes(key)||panels.length||shift)){
         e.preventDefault();const jump=shift;shift=false;navigate(key.slice(5).toLowerCase(),jump);render();return;
     }
-    if(!panels.length&&target!==input&&!target.matches("button")&&key.length===1){
+    if(!panels.length&&target!==input&&!target.matches("button,a")&&key.length===1){
         e.preventDefault();put(key);
     }
 });

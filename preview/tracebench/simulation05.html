@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>PDF Combiner</title>
-<link rel="stylesheet" href="toolkit.css">
+<link rel="stylesheet" href="toolkit.css?v=3">
 <script type="module" src="pdf-combiner.js"></script>
 </head>
-<body>
+<body class="pdf-tool-page">
 <header class="top">
-  <div class="nav"><h1>PDF Combiner</h1><a href="./">TraceBench</a><a href="../../index.html">Portfolio</a></div>
+  <div class="nav"><h1>PDF Combiner</h1><nav class="nav" aria-label="Tools"><a href="./">TraceBench</a><a href="../../scientific-calculator.html">Calculator</a></nav></div>
   <div class="actions"><button id="add" type="button">Add PDFs</button><button id="merge" class="primary" type="button" disabled>Preview merged PDF</button><button id="download" type="button" disabled>Download PDF</button></div>
 </header>
 <main class="pdf-page">
@@ -30,6 +30,7 @@
   </div>
   <p id="status" class="pdf-status" role="status"></p>
 </main>
+<footer class="home-footer"><a class="home-link" href="../../index.html">Back to Home</a></footer>
 <input id="files" type="file" accept=".pdf,application/pdf" multiple hidden>
 </body>
 </html>

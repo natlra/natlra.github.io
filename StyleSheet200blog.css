@@ -11,6 +11,7 @@ html {
 }
 
 body {
+    isolation: isolate;
     font-family: Arial, sans-serif;
     color: #fff;
     background-color: #000;
@@ -30,7 +31,7 @@ p {
     left: 0;
     width: 100%;
     z-index: 100;
-    background-color: rgba(0, 0, 0, 0.9);
+    background-color: rgba(0, 0, 0, 0.78);
     text-align: center;
     border-bottom: 2px solid #444;
 }
@@ -52,13 +53,14 @@ p {
 }
 
 .navbar {
-    background-color: #333;
+    background-color: rgba(45, 45, 45, 0.72);
     border-top: 1px solid #444;
 }
 
 .navbar ul {
     list-style: none;
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: clamp(0px, 1.6vw, 22px);
     padding: 2px 6px;
@@ -72,8 +74,8 @@ p {
     color: #fff;
     text-decoration: none;
     white-space: nowrap;
-    font-size: clamp(.74rem, 3.6vw, 1rem);
-    padding: 4px clamp(5px, 1.5vw, 14px);
+    font-size: clamp(.69rem, 2.5vw, 1rem);
+    padding: 4px clamp(4px, 1.3vw, 14px);
     border-radius: 5px;
     transition: background-color 0.3s;
 }
@@ -90,12 +92,10 @@ p {
 
 /* Fullscreen Background Image */
 .background-image {
-    position: sticky;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: max(260px, calc(100svh - var(--header-height, 128px)));
-    z-index: -1; /* Ensure it stays behind other elements */
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     overflow: hidden;
 }
 
@@ -111,8 +111,8 @@ p {
     background-color: rgba(0, 0, 0, 0.7);
     padding: 3em 1em;
     border-radius: 12px;
-    margin: 3em auto;
-    max-width: 800px;
+    margin: calc(max(260px, 100svh - var(--header-height, 128px)) + 2em) auto 3em;
+    width: min(800px, calc(100% - 1rem));
     z-index: 1;
     box-shadow: 0 8px 16px rgba(0, 0, 0, 0.5);
 }
@@ -183,23 +183,21 @@ img {
     object-fit: cover;
 }
 
-/* Footer */
-footer {
-    text-align: center;
-    padding: 1.5em;
-    background-color: #000;
-    color: #fff;
-    font-size: 1.2em;
+.site-footer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(8px, 4vw, 38px);
+    width: min(800px, calc(100% - 1rem));
+    margin: 0 auto 2rem;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.74);
 }
 
-/* Footer Logo Styling */
-footer p {
-    display: inline-block;
-    margin: 0 15px;
+.site-footer img {
+    width: clamp(110px, 35vw, 168px);
+    height: 72px;
+    object-fit: contain;
 }
-
-footer a img {
-    width: auto;
-    height: 240px;
-} 
 

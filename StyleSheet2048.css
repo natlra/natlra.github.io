@@ -25,6 +25,8 @@ h1 {
 }
 
 #grid-container {
+    touch-action: none;
+    user-select: none;
     display: grid;
     --cell-size: min(19vmin, 100px);
     grid-template-columns: repeat(4, var(--cell-size));
