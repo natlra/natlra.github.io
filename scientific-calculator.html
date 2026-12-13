@@ -21,14 +21,20 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
+    isolation: isolate;
     margin: 0;
     min-height: 100svh;
     padding: clamp(10px, 4vw, 34px);
-    background:
-        radial-gradient(ellipse at 50% 10%, #393939 0, transparent 64%),
-        repeating-linear-gradient(0deg, #ffffff04 0 1px, transparent 1px 29px),
-        repeating-linear-gradient(90deg, #ffffff04 0 1px, transparent 1px 29px),
-        #151515;
+    background: #000;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(#0009, #0009), url("calculator-graph.webp") center / cover no-repeat;
 }
 
 button, input, select, textarea { font: inherit; }
