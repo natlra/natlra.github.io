@@ -176,7 +176,7 @@ h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-sp
 .key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-edge); }
 .key .alt { font-size: clamp(.47rem,1.7vw,.65rem); color: #d8d8d8; min-height: .75em; font-weight: 650; white-space: nowrap; }
 .key.shift { background: #bebebe; color: #282828; border-color: #d8d8d8; }
-.key.shift[aria-pressed="true"] { outline: 2px solid #d8d8d8; outline-offset: 2px; background: #d5d5d5; }
+.key[aria-pressed="true"] { outline: 2px solid #d8d8d8; outline-offset: 2px; background: #d5d5d5; }
 .key.digit { background: #dfdfdf; border-color: #f3f3f3; color: #2f2f2f; font-size: 1.06rem; }
 .key.digit .alt { color: #4d4d4d; }
 .key.operator { background: #525252; border-color: #808080; }
@@ -201,6 +201,7 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
             <a href="simulation04.html">TraceBench</a>
             <a href="simulation05.html">PDF Combiner</a>
             <a href="scientific-calculator.html" aria-current="page">Calculator</a>
+            <a href="rgb-color-picker.html">RGB Color Picker</a>
         </nav>
         <section class="screen" aria-label="Calculator display">
             <div class="status-line">
@@ -379,7 +380,7 @@ const Calc = (() => {
 
     const priorities={or:1,xor:1,xnor:1,and:2,nand:2,"=":3,"==":3,"!=":3,"<":3,">":3,"<=":3,">=":3,
         "+":4,"-":4,"*":5,"/":5,ncr:5,npr:5,mod:5,"^":7,root:7};
-    function parse(source,base=10,style="Exact") {
+    function parse(source,base=10,style="Standard") {
         const tokens=tokenize(source,base);
         let at=0, depth=0;
         const current=()=>tokens[at];
@@ -440,7 +441,7 @@ const Calc = (() => {
     const constants={pi:Math.PI,e:Math.E,i:complex(0,1),c0:299792458,g0:9.80665,
         h0:6.62607015e-34,qe:1.602176634e-19,na:6.02214076e23,kb:1.380649e-23,
         grav:6.67430e-11,me:9.1093837139e-31,rgas:8.31446261815324};
-    const defaults={angle:"DEG",complex:"REAL",base:10,notation:"NORM",precision:"FLOAT",style:"Exact",mixed:false};
+    const defaults={angle:"DEG",complex:"REAL",base:10,notation:"NORM",precision:"FLOAT",style:"Standard",fractions:false,mixed:false};
 
     function evaluate(source, options={}) {
         const ctx={...defaults,...options,budget:{remaining:400000}};
@@ -799,32 +800,34 @@ const Calc = (() => {
         ["mmHg","Pa",133.322387415],["hp","W",745.699871582],["cal","J",4.184],["BTU","J",1055.05585262]
     ];
 
-    function fraction(x,limit=4096){
+    function fraction(x){
         if(!Number.isFinite(x)||Math.abs(x)>1e8)return null;
         const target=Math.abs(x),sign=Math.sign(x)||1;
         let n=target, a=0,b=1,c=1,d=0;
         for(let i=0;i<24;i++){
             const k=Math.floor(n), p=k*c+a,q=k*d+b;
-            if(q>limit)return null;
+            if(q>4096)return null;
             if(Math.abs(p/q-target)<=8*Number.EPSILON*Math.max(1,target))return [sign*p,q];
             [a,b,c,d]=[c,d,p,q];n=1/(n-k);if(!Number.isFinite(n))break;
         }
         return null;
     }
-    const plain = x=>String(Number(x.toPrecision(11))).replace(/e\+?/,"ᴇ");
+    const plain = x=>String(Number(x.toPrecision(11))).replace("e","E");
     function decimal(x,settings){
         const notation=settings.notation, p=settings.precision==="FLOAT"?null:Number(settings.precision);
-        if(notation==="SCI"){
-            const [m,e]=x.toExponential(p??10).split("e");
-            return (p===null?Number(m):m)+"ᴇ"+Number(e);
-        }
+        if(!Number.isFinite(x))return String(x);
         if(notation==="ENG"&&x!==0){
-            const [m,e]=x.toExponential(15).split("e").map(Number);
-            let exp=3*Math.floor(e/3),mantissa=m*10**(e-exp);
-            if(Math.abs(Number(p===null?mantissa.toPrecision(11):mantissa.toFixed(p)))>=1000){
-                mantissa/=1000;exp+=3;
-            }
-            return (p===null?plain(mantissa):mantissa.toFixed(p))+"ᴇ"+exp;
+            const exponent=Number(x.toExponential().split("e")[1]);
+            const engineeringShift=exponent-3*Math.floor(exponent/3);
+            const [coefficient,roundedExponent]=x.toExponential(p===null?10:p+engineeringShift).split("e").map(Number);
+            const exp=3*Math.floor(roundedExponent/3);
+            const mantissa=coefficient*10**(roundedExponent-exp);
+            return (p===null?plain(mantissa):mantissa.toFixed(p))+"E"+(exp>=0?"+":"")+exp;
+        }
+        const size=Math.abs(x);
+        if(notation==="SCI"||size>=1e10||(size>0&&size<1e-6)){
+            const [mantissa,exponent]=x.toExponential(p??10).split("e");
+            return (p===null?Number(mantissa):mantissa)+"E"+exponent;
         }
         return p===null?plain(x):x.toFixed(p);
     }
@@ -838,24 +841,12 @@ const Calc = (() => {
             const im=Math.abs(i)===1?"i":decimal(Math.abs(i),s)+"i";
             return r?decimal(r,s)+(i<0?" − ":" + ")+im:(i<0?"−":"")+im;
         }
-        if(s.base!==10&&Number.isSafeInteger(value)){
-            const v=value<0&&value>=-(2**39)?BigInt.asUintN(40,BigInt(value)):value;
-            return v.toString(s.base).toUpperCase();
-        }
-        if(decimalOnly||s.style==="Decimal"||s.precision!=="FLOAT"||s.notation!=="NORM"||Number.isInteger(value)||Math.abs(value)<1e-11)return decimal(value,s);
+        if(decimalOnly||!s.fractions||s.precision!=="FLOAT"||s.notation!=="NORM"||Number.isInteger(value))return decimal(value,s);
         const pair=fraction(value);
         if(pair&&pair[0]&&pair[1]!==1){
             const [a,b]=pair;
             if(s.mixed&&Math.abs(a)>b)return Math.trunc(a/b)+" "+(Math.abs(a)%b)+"/"+b;
             return a+"/"+b;
-        }
-        const pi=fraction(value/Math.PI,64);
-        if(pi&&pi[0]&&Math.abs(pi[0])<=128)return (pi[0]===1?"":pi[0]===-1?"−":pi[0])+"π"+(pi[1]===1?"":"/"+pi[1]);
-        const square=value*value,n=Math.round(square);
-        if(n>1&&n<=10000&&Math.abs(square-n)<=8*Number.EPSILON*n){
-            let k=Math.floor(Math.sqrt(n));
-            while(k>1&&n%(k*k))k--;
-            return (value<0?"−":"")+(k===1?"":k)+"√"+(n/(k*k));
         }
         return decimal(value,s);
     }
@@ -878,7 +869,7 @@ const blankState = () => ({settings:{...Calc.defaults}, memory:variableValues(),
     table:{expression:"x^2",start:"0",step:"1",rows:"8",values:""}, operation:"ans", statVars:[], contrast:0, rng:null});
 // Clear any saved session left by an earlier version of the calculator.
 try{localStorage.removeItem("scientific-calculator-v1");}catch{}
-let state=blankState(), shift=false, powered=true, error="", decimalView=false, historyIndex=-1, overwrite=false;
+let state=blankState(), shift=false, powered=true, error="", historyIndex=-1, overwrite=false;
 let menuItems=[], menuIndex=0, panels=[], activeField=null, activeForm=null, cycle=null;
 const input=$("entry");
 const flag=$("indicators");
@@ -906,21 +897,22 @@ const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==und
 
 function render(){
     const settings=state.settings;
-    flag.textContent=powered?[shift?"2ND":"",overwrite?"OVR":"",settings.angle,settings.notation==="NORM"?"":settings.notation,
+    flag.textContent=powered?[shift?"2ND":"",overwrite?"OVR":"",settings.angle,settings.fractions?"FRAC":"",settings.notation==="NORM"?"":settings.notation,
         settings.precision==="FLOAT"?"":"FIX "+settings.precision,settings.base===10?"":({2:"BIN",8:"OCT",16:"HEX"})[settings.base],
         settings.complex==="REAL"?"":settings.complex==="POLAR"?"POLAR":"COMPLEX"].filter(Boolean).join(" · "):"OFF";
     $("home").hidden=!powered||panels.length>0;
     $("tools").hidden=!powered||panels.length===0;
     $("history").disabled=!powered;
     $("shift-key").setAttribute("aria-pressed",String(shift));
+    $("fraction-key").setAttribute("aria-pressed",String(settings.fractions));
     $("home").closest(".screen").style.setProperty("--contrast",String(state.contrast));
     const previous=state.history.at(-2), current=last();
     answerButton.disabled=!powered||!current||Boolean(error);
     $("previous").textContent=previous?previous.source+"  =  "+fmt(previous.value):"";
     $("expression").textContent=current?.source??"";
     output.classList.toggle("error",Boolean(error));
-    const value=error|| (current?.display==="DMS"?Calc.toDms(current.value,settings.angle):fmt(current?.value??0,decimalView));
-    const pair=!error&&settings.style==="Exact"&&value.match(/^(−?[^/\s]+|-?\d+)\/(\d+)$/);
+    const value=error|| (current?.display==="DMS"?Calc.toDms(current.value,settings.angle):fmt(current?.value??0));
+    const pair=!error&&settings.fractions&&value.match(/^(-?\d+)\/(\d+)$/);
     if(pair){
         const fraction=make("span",undefined,"fraction");
         fraction.setAttribute("aria-label",value);
@@ -984,7 +976,7 @@ const pretty=source=>source.replace(/\bpi\b/gi,"π").replace(/\*/g,"×").replace
 function record(source,value,display=null,replay=source){
     state.history.push({source:pretty(source),replay,value,display});
     state.history=state.history.slice(-80);
-    input.value="";error="";decimalView=false;historyIndex=-1;home();
+    input.value="";error="";historyIndex=-1;home();
 }
 function calculate(){
     if(activeForm){activeForm.requestSubmit();return;}
@@ -1151,14 +1143,15 @@ const funcs=items=>tokens(items.map(([label,name,detail])=>[label,name+"(",detai
 function showMode(){
     const s=state.settings;
     form("Mode",[
+        choose("fractions","Answers",[["false","Decimal"],["true","Fraction"]],String(s.fractions)),
         choose("angle","Angle",["DEG","RAD","GRAD"],s.angle),
         choose("notation","Notation",["NORM","SCI","ENG"],s.notation),
         choose("precision","Decimal places",["FLOAT",..."0123456789"],s.precision),
         choose("complex","Numbers",[["REAL","Real"],["RECT","Rectangular (a + bi)"],["POLAR","Polar (r ∠ θ)"]],s.complex),
-        choose("base","Base",[["10","DEC"],["16","HEX"],["2","BIN"],["8","OCT"]],String(s.base)),
-        choose("style","Display",["Exact","Decimal","Classic"],s.style),
-        choose("mixed","Fractions",[["false","Improper"],["true","Mixed"]],String(s.mixed))
-    ],v=>{state.settings={...s,...v,base:Number(v.base),mixed:v.mixed==="true"};home();},"Apply");
+        choose("base","Input base",[["10","DEC"],["16","HEX"],["2","BIN"],["8","OCT"]],String(s.base)),
+        choose("style","Chained powers",[["Standard","Right to left"],["Classic","Left to right"]],s.style),
+        choose("mixed","Fraction style",[["false","Improper"],["true","Mixed"]],String(s.mixed))
+    ],v=>{state.settings={...s,...v,base:Number(v.base),fractions:v.fractions==="true",mixed:v.mixed==="true"};home();},"Apply");
 }
 function history(){
     if(!state.history.length){
@@ -1234,8 +1227,9 @@ function logic(){
         ],v=>{
             const x=Calc.real(Calc.evaluate(v.value,{...props(),base:Number(v.base)}));
             if(!Number.isSafeInteger(x))throw new Error("Enter a whole number.");
+            const bits=x<0&&x>=-(2**39)?BigInt.asUintN(40,BigInt(x)):x;
             tableView("Number base conversion",["Base","Value"],[["DEC",10],["HEX",16],["BIN",2],["OCT",8]]
-                .map(([label,base])=>[label,Calc.format(x,{...Calc.defaults,base})]));
+                .map(([label,base])=>[label,base===10?Calc.format(x):bits.toString(base).toUpperCase()]));
         },"Convert")],
         ...["=","!=","<",">","<=",">=","and","or","xor","xnor","nand"].map(x=>[x,()=>insertFromMenu(" "+x+" ",true)]),
         ...funcs([["Bitwise complement","not"],["Two’s complement","twos"]]),
@@ -1427,8 +1421,9 @@ function constants(){
     menu("Physical constants",labels.map(([id,name])=>[name,()=>insertFromMenu(id),fmt(Calc.constants[id],true)]));
 }
 function conversions(){
+    const previousValue=state.settings.base!==10&&last()?"Ans":fmt(last()?.value??0,true);
     form("Convert units",[
-        field("value","Value",input.value||fmt(last()?.value??0,true).replace("ᴇ","E")),
+        field("value","Value",input.value||previousValue),
         choose("pair","Units",Calc.conversions.map(([a,b],i)=>[String(i),a+" ↔ "+b]),"0"),
         choose("direction","Direction",[["forward","Left → right"],["reverse","Right → left"]],"forward")
     ],v=>{
@@ -1480,7 +1475,7 @@ function fractionEntry(mixed=false){
 }
 
 function baseMenu(){
-    menu("Number base",[
+    menu("Input base",[
         ...[[10,"DEC"],[16,"HEX"],[2,"BIN"],[8,"OCT"]].map(([base,label])=>[label,()=>{
             state.settings.base=base;home();
         },state.settings.base===base?"Selected":""]),
@@ -1492,7 +1487,10 @@ function contrast(delta){
     state.contrast=Math.max(-3,Math.min(3,state.contrast+delta));render();
 }
 function toggleMixed(){
-    state.settings.mixed=!state.settings.mixed;decimalView=false;render();
+    state.settings.mixed=!state.settings.mixed;render();
+}
+function toggleFraction(){
+    state.settings.fractions=!state.settings.fractions;
 }
 function systemMenu(){
     menu("Linear systems",[["2 × 2",()=>system(2)],["3 × 3",()=>system(3)]]);
@@ -1533,7 +1531,7 @@ const keyRows=[
         run("+",op("+"),"Contrast +",()=>contrast(1),"operator")],
     [run("STO",()=>memory(true),"Recall",()=>memory()),
         digit("1","A",literalKey("A")),digit("2","B",literalKey("B")),digit("3","C",literalKey("C")),
-        run("≈ ⇄",()=>{decimalView=!decimalView;render();},"F ⇄ D",()=>{decimalView=!decimalView;render();},"operator")],
+        run("F ⇄ D",toggleFraction,null,null,"operator")],
     [run("On",()=>{powered=true;home();},"Off",()=>{powered=false;home();}),
         digit("0","Reset",reset),digit(".",",",literalKey(",")),run("(−)",literalKey("-"),"Ans",literalKey("Ans")),
         run("Enter",calculate,null,null,"enter")]
@@ -1557,6 +1555,11 @@ function keypad(root,keys){
         button.type="button";button.title=key.alternate?key.label+" / "+key.alternate:key.label;
         button.setAttribute("aria-label",key.label);
         if(key.label==="2nd")button.id="shift-key";
+        if(key.handler===toggleFraction){
+            button.id="fraction-key";
+            button.title="Toggle fraction answers";
+            button.setAttribute("aria-label","Fraction answers");
+        }
         button.append(alt,main);
         button.addEventListener("pointerdown",handleKeypadPointer);
         button.addEventListener("click",()=>tap(key));

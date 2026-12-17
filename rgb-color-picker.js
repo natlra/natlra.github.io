@@ -5,10 +5,11 @@ const hue = document.getElementById("hue");
 const saturation = document.getElementById("saturation");
 const shade = document.getElementById("shade");
 const shadeValue = document.getElementById("shade-value");
-const code = document.getElementById("rgb-code");
+const rgbCode = document.getElementById("rgb-code");
+const hexCode = document.getElementById("hex-code");
 const copyStatus = document.getElementById("copy-status");
 
-function rgbColor(angle, saturation, value) {
+function rgbChannels(angle, saturation, value) {
     const chroma = value * saturation;
     const secondary = chroma * (1 - Math.abs((angle / 60) % 2 - 1));
     const channels = [
@@ -19,8 +20,10 @@ function rgbColor(angle, saturation, value) {
         [secondary, 0, chroma],
         [chroma, 0, secondary]
     ][Math.floor(angle / 60)];
-    return "rgb(" + channels.map(channel => Math.round(255 * (channel + value - chroma))).join(", ") + ")";
+    return channels.map(channel => Math.round(255 * (channel + value - chroma)));
 }
+
+const rgbColor = channels => "rgb(" + channels.join(", ") + ")";
 
 function renderColor() {
     const angle = hue.valueAsNumber;
@@ -30,11 +33,13 @@ function renderColor() {
     marker.style.left = 50 + 50 * radius * Math.sin(radians) + "%";
     marker.style.top = 50 - 50 * radius * Math.cos(radians) + "%";
 
-    const selected = rgbColor(angle, radius, shade.valueAsNumber / 100);
-    swatch.style.backgroundColor = selected;
-    shade.style.setProperty("--bright-color", rgbColor(angle, radius, 1));
+    const selected = rgbChannels(angle, radius, shade.valueAsNumber / 100);
+    const rgb = rgbColor(selected);
+    swatch.style.backgroundColor = rgb;
+    shade.style.setProperty("--bright-color", rgbColor(rgbChannels(angle, radius, 1)));
     shadeValue.textContent = shade.value + "%";
-    code.value = selected;
+    rgbCode.value = rgb;
+    hexCode.value = "#" + selected.map(channel => channel.toString(16).padStart(2, "0")).join("").toUpperCase();
     copyStatus.textContent = "";
 }
 
@@ -61,16 +66,20 @@ wheel.addEventListener("pointermove", event => {
 });
 [hue, saturation, shade].forEach(input => input.addEventListener("input", renderColor));
 
-document.getElementById("copy-rgb").addEventListener("click", async () => {
+async function copyColor(code, format) {
     const selected = code.value;
     try {
         await navigator.clipboard.writeText(selected);
-        if (code.value === selected) copyStatus.textContent = "RGB copied.";
+        if (code.value === selected) copyStatus.textContent = format + " copied.";
     } catch {
+        if (code.value !== selected) return;
         code.focus();
         code.select();
-        copyStatus.textContent = "Copy the selected RGB code.";
+        copyStatus.textContent = "Copy the selected " + format + " code.";
     }
-});
+}
+
+document.getElementById("copy-rgb").addEventListener("click", () => copyColor(rgbCode, "RGB"));
+document.getElementById("copy-hex").addEventListener("click", () => copyColor(hexCode, "HEX"));
 
 renderColor();

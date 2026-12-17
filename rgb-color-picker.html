@@ -78,9 +78,10 @@
             border-radius: 50%;
             background: #fff;
         }
-        .rgb-row { display: flex; gap: 8px; }
-        .rgb-row input { min-width: 0; font-family: ui-monospace, monospace; }
-        .rgb-row button { flex: none; min-height: 44px; }
+        .color-codes { display: grid; gap: 12px; }
+        .code-row { display: flex; gap: 8px; }
+        .code-row input { min-width: 0; font-family: ui-monospace, monospace; }
+        .code-row button { flex: none; min-height: 44px; }
         #copy-status { min-height: 1.25em; margin: 0; color: var(--muted); font-size: .875rem; }
         details summary { cursor: pointer; color: var(--muted); }
         details .color-field { margin-top: 12px; }
@@ -89,7 +90,7 @@
             .wheel { width: min(100%, 268px); }
         }
     </style>
-    <script src="rgb-color-picker.js" defer></script>
+    <script src="rgb-color-picker.js?v=2" defer></script>
 </head>
 <body>
     <header class="top">
@@ -106,11 +107,20 @@
                 <label for="shade">Shade <span id="shade-value"></span></label>
                 <input id="shade" type="range" min="0" max="100" value="100">
             </div>
-            <div class="color-field">
-                <label for="rgb-code">RGB code</label>
-                <div class="rgb-row">
-                    <input id="rgb-code" type="text" readonly>
-                    <button id="copy-rgb" type="button">Copy RGB</button>
+            <div class="color-codes">
+                <div class="color-field">
+                    <label for="rgb-code">RGB code</label>
+                    <div class="code-row">
+                        <input id="rgb-code" type="text" readonly>
+                        <button id="copy-rgb" type="button">Copy RGB</button>
+                    </div>
+                </div>
+                <div class="color-field">
+                    <label for="hex-code">HEX code</label>
+                    <div class="code-row">
+                        <input id="hex-code" type="text" readonly>
+                        <button id="copy-hex" type="button">Copy HEX</button>
+                    </div>
                 </div>
                 <p id="copy-status" role="status"></p>
             </div>
