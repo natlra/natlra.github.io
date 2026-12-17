@@ -64,7 +64,10 @@ wheel.addEventListener("pointerdown", event => {
 wheel.addEventListener("pointermove", event => {
     if (wheel.hasPointerCapture(event.pointerId)) pickFromWheel(event);
 });
-[hue, saturation, shade].forEach(input => input.addEventListener("input", renderColor));
+[hue, saturation, shade].forEach(input => {
+    input.value = input.defaultValue;
+    input.addEventListener("input", renderColor);
+});
 
 async function copyColor(code, format) {
     const selected = code.value;

@@ -88,13 +88,29 @@ h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-sp
 }
 .status-line { padding-bottom: 5px; border-bottom: 1px solid #6b6b6b59; min-height: 25px; font-size: .7rem; font-weight: 700; letter-spacing: .045em; }
 .screen button { color: var(--ink); }
-.status-line button, .tool-heading button { padding: 2px 5px; border: none; border-radius: 3px; background: #54545415; font-size: .75rem; }
-.status-line button:hover, .tool-heading button:hover { background: #5454542c; }
-#home { display: grid; grid-template-rows: 22px 24px 44px 31px; gap: 2px; padding-top: 3px; }
+.tool-heading button { padding: 2px 5px; border: none; border-radius: 3px; background: #54545415; }
+.tool-heading button:hover { background: #5454542c; }
+.history-hint { color: #444; font-weight: 500; letter-spacing: normal; text-align: right; }
+#home { display: grid; grid-template-rows: 110px 31px; gap: 2px; padding-top: 3px; }
 #home > * { min-width: 0; }
-.previous, .expression, #result { overflow: auto hidden; scrollbar-width: thin; white-space: nowrap; }
-.previous { font-size: .73rem; color: #585858; text-align: right; }
+.history-view {
+    display: flex; flex-direction: column; overflow-y: auto;
+    overscroll-behavior-y: contain; overflow-anchor: none; scrollbar-width: thin;
+}
+.history-view:focus-visible, .history-item:focus-visible { outline: 2px solid #626262; outline-offset: -2px; }
+.history-list { flex: none; list-style: none; margin: auto 0 0; padding: 0; }
+.history-item {
+    display: grid; grid-template-columns: minmax(0, 1fr) fit-content(50%); align-items: center; gap: 8px;
+    width: 100%; min-height: 36px; border: 0; border-bottom: 1px solid #52525229;
+    padding: 4px 6px; background: transparent; text-align: left; font-size: .85rem; overflow-wrap: anywhere;
+}
+.history-item:hover { background: #4d4d4d20; }
+.history-value { text-align: right; font-weight: 650; }
+.current-calculation { flex: none; display: grid; grid-template-rows: 24px 44px; }
+.current-calculation > * { min-width: 0; }
+.expression, #result { overflow: auto hidden; scrollbar-width: thin; white-space: nowrap; }
 .expression { align-self: end; font-size: .91rem; }
+@media (pointer: coarse) { .history-item { min-height: 44px; } }
 .answer {
     display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px;
     background: transparent; border: 0; padding: 0 3px; color: inherit; text-align: right;
@@ -206,15 +222,19 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
         <section class="screen" aria-label="Calculator display">
             <div class="status-line">
                 <span id="indicators">DEG</span>
-                <button type="button" id="history" title="Browse calculations" aria-label="Calculation history">History <span aria-hidden="true">↑</span></button>
+                <span id="history-hint" class="history-hint" hidden>Scroll up for history</span>
             </div>
             <div id="home">
-                <div id="previous" class="previous"></div>
-                <div id="expression" class="expression"></div>
-                <button type="button" id="use-answer" class="answer" aria-label="Insert Ans at the cursor" title="Insert Ans at the cursor" disabled>
-                    <span class="answer-label" aria-hidden="true">Ans</span>
-                    <output id="result" aria-live="polite">0</output>
-                </button>
+                <div id="history-view" class="history-view" tabindex="0" role="region" aria-label="Calculation history">
+                    <ol id="history-list" class="history-list" role="list"></ol>
+                    <div class="current-calculation">
+                        <div id="expression" class="expression"></div>
+                        <button type="button" id="use-answer" class="answer" aria-label="Insert Ans at the cursor" title="Insert Ans at the cursor" disabled>
+                            <span class="answer-label" aria-hidden="true">Ans</span>
+                            <output id="result" aria-live="polite">0</output>
+                        </button>
+                    </div>
+                </div>
                 <label class="entry"><span aria-hidden="true">›</span><input id="entry" aria-label="Calculate an expression" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0" maxlength="1200"></label>
             </div>
             <div id="tools" hidden>
@@ -875,6 +895,9 @@ const input=$("entry");
 const flag=$("indicators");
 const output=$("result");
 const answerButton=$("use-answer");
+const historyView=$("history-view");
+const historyList=$("history-list");
+let renderedHistory=null, renderedHistorySettings=null;
 input.value="";
 const fmt=(value,approx=false)=>Calc.format(value,state.settings,approx);
 const last=()=>state.history.at(-1);
@@ -895,23 +918,46 @@ const literal=value=>Array.isArray(value)?"["+value.map(literal).join(",")+"]":
     value&&typeof value==="object"?"("+value.re+"+("+value.im+")*i)":String(value);
 const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 
+function answerText(item){
+    return item?.display==="DMS"?Calc.toDms(item.value,state.settings.angle):fmt(item?.value??0);
+}
+function renderHistory(){
+    const newCalculation=renderedHistory!==state.history;
+    if(!newCalculation&&renderedHistorySettings===state.settings)return;
+    const previousScroll=historyView.scrollTop;
+    const following=historyView.scrollHeight-historyView.clientHeight-previousScroll<=2;
+    const rows=state.history.slice(0,-1).map((item,index)=>{
+        const row=make("li"), button=make("button",undefined,"history-item");
+        const value=answerText(item);
+        button.type="button";
+        button.setAttribute("aria-label","Recall "+item.source+", result "+value);
+        button.append(make("span",item.source),make("span","= "+value,"history-value"));
+        button.addEventListener("click",()=>recallEntry(index));
+        row.append(button);
+        return row;
+    });
+    historyList.replaceChildren(...rows);
+    historyView.scrollTop=newCalculation||following?historyView.scrollHeight:previousScroll;
+    renderedHistory=state.history;
+    renderedHistorySettings=state.settings;
+}
+
 function render(){
     const settings=state.settings;
+    const homeVisible=powered&&panels.length===0;
     flag.textContent=powered?[shift?"2ND":"",overwrite?"OVR":"",settings.angle,settings.fractions?"FRAC":"",settings.notation==="NORM"?"":settings.notation,
         settings.precision==="FLOAT"?"":"FIX "+settings.precision,settings.base===10?"":({2:"BIN",8:"OCT",16:"HEX"})[settings.base],
         settings.complex==="REAL"?"":settings.complex==="POLAR"?"POLAR":"COMPLEX"].filter(Boolean).join(" · "):"OFF";
-    $("home").hidden=!powered||panels.length>0;
+    $("home").hidden=!homeVisible;
     $("tools").hidden=!powered||panels.length===0;
-    $("history").disabled=!powered;
     $("shift-key").setAttribute("aria-pressed",String(shift));
     $("fraction-key").setAttribute("aria-pressed",String(settings.fractions));
     $("home").closest(".screen").style.setProperty("--contrast",String(state.contrast));
-    const previous=state.history.at(-2), current=last();
+    const current=last();
     answerButton.disabled=!powered||!current||Boolean(error);
-    $("previous").textContent=previous?previous.source+"  =  "+fmt(previous.value):"";
     $("expression").textContent=current?.source??"";
     output.classList.toggle("error",Boolean(error));
-    const value=error|| (current?.display==="DMS"?Calc.toDms(current.value,settings.angle):fmt(current?.value??0));
+    const value=error||answerText(current);
     const pair=!error&&settings.fractions&&value.match(/^(-?\d+)\/(\d+)$/);
     if(pair){
         const fraction=make("span",undefined,"fraction");
@@ -920,6 +966,11 @@ function render(){
         output.replaceChildren(fraction);
     } else output.textContent=value;
     output.scrollLeft=output.scrollWidth;
+    if(homeVisible){
+        renderHistory();
+        if(error)historyView.scrollTop=historyView.scrollHeight;
+    }
+    $("history-hint").hidden=!homeVisible||historyView.scrollHeight<=historyView.clientHeight;
 }
 
 function workingInput(){
@@ -998,8 +1049,12 @@ function calculate(){
 function recall(change){
     if(!state.history.length)return;
     const i=historyIndex<0?state.history.length:historyIndex;
-    historyIndex=Math.max(0,Math.min(state.history.length,i+change));
-    const item=state.history[historyIndex];
+    recallEntry(Math.max(0,Math.min(state.history.length,i+change)));
+}
+function recallEntry(index){
+    cycle=null;
+    historyIndex=index;
+    const item=state.history[index];
     input.value=item?.replay??item?.source??"";
     input.setSelectionRange(input.value.length,input.value.length);
     focusEditor(input);
@@ -1152,15 +1207,6 @@ function showMode(){
         choose("style","Chained powers",[["Standard","Right to left"],["Classic","Left to right"]],s.style),
         choose("mixed","Fraction style",[["false","Improper"],["true","Mixed"]],String(s.mixed))
     ],v=>{state.settings={...s,...v,base:Number(v.base),fractions:v.fractions==="true",mixed:v.mixed==="true"};home();},"Apply");
-}
-function history(){
-    if(!state.history.length){
-        panel("History",area=>area.append(make("p","Calculations appear here after you press Enter.")));
-        return;
-    }
-    menu("History",[...state.history].reverse().map(item=>[item.source,()=>{
-        home();input.value=item.replay??item.source;input.setSelectionRange(input.value.length,input.value.length);
-    },fmt(item.value)]));
 }
 function memory(store=false){
     const source=input.value.trim();
@@ -1451,7 +1497,7 @@ function help(){
     panel("Keyboard shortcuts",area=>{
         for(const text of ["Enter calculates. Escape goes back or clears the entry. Backspace deletes.",
             "F2 toggles Shift. Use the upper key labels for shifted functions.",
-            "The up and down arrows recall calculations. Left and right edit the entry.",
+            "Scroll up in the display to review earlier calculations. Select a row to recall it, or press Up and Down from the entry.",
             "Try 2(3+4), sin(30), sqrt(2), or 1/3 + 1/6. Use Mode to change angle and number formats.",
             "The arrow keys browse menus. Enter selects. Functions in Math include matrices, conversions and solvers."])
             area.append(make("p",text));
@@ -1487,10 +1533,10 @@ function contrast(delta){
     state.contrast=Math.max(-3,Math.min(3,state.contrast+delta));render();
 }
 function toggleMixed(){
-    state.settings.mixed=!state.settings.mixed;render();
+    state.settings={...state.settings,mixed:!state.settings.mixed};render();
 }
 function toggleFraction(){
-    state.settings.fractions=!state.settings.fractions;
+    state.settings={...state.settings,fractions:!state.settings.fractions};
 }
 function systemMenu(){
     menu("Linear systems",[["2 × 2",()=>system(2)],["3 × 3",()=>system(3)]]);
@@ -1569,7 +1615,7 @@ function keypad(root,keys){
 const arrowPad=make("div",undefined,"arrows"), keypadGrid=$("keypad");
 keypad(arrowPad,arrows);keypadGrid.append(arrowPad);
 for(const keys of keyRows)keypad(keypadGrid,keys);
-$("history").onclick=history;$("help").onclick=help;$("back").onclick=back;
+$("help").onclick=help;$("back").onclick=back;
 answerButton.addEventListener("pointerdown",handleKeypadPointer);
 answerButton.addEventListener("click",()=>put("Ans"));
 input.addEventListener("input",()=>{cycle=null;historyIndex=-1;error="";render();});
@@ -1580,6 +1626,7 @@ document.addEventListener("keydown",e=>{
     if(key==="F2"&&powered){e.preventDefault();tap(shiftKey);return;}
     if(!powered)return;
     if(key==="Escape"){e.preventDefault();clear();return;}
+    if(historyView.contains(target)&&["ArrowUp","ArrowDown","PageUp","PageDown","Home","End"," "].includes(key))return;
     const formControl=target.matches("input,select,textarea")&&target!==input;
     if(formControl)return;
     if(key==="Enter"&&!target.matches("button,a")){e.preventDefault();calculate();return;}
