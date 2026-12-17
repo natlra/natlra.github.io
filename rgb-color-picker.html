@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RGB Color Picker</title>
+    <link rel="stylesheet" href="toolkit.css?v=3">
+    <style>
+        .color-picker {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-items: center;
+            gap: clamp(20px, 5vw, 40px);
+            width: min(calc(100% - 24px), 720px);
+            margin: clamp(16px, 5vh, 48px) auto;
+            padding: clamp(16px, 4vw, 28px);
+        }
+        .wheel {
+            position: relative;
+            width: min(100%, 320px);
+            margin-inline: auto;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            background: radial-gradient(circle closest-side, #fff, #fff0),
+                conic-gradient(red, #ff0, lime, cyan, blue, magenta, red);
+            cursor: crosshair;
+            touch-action: none;
+        }
+        .wheel-marker {
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            transform: translate(-50%, -50%);
+            border: 2px solid white;
+            border-radius: 50%;
+            box-shadow: 0 0 0 2px #111;
+            pointer-events: none;
+        }
+        .color-controls, .color-field { display: grid; gap: 8px; }
+        .color-controls { gap: 16px; }
+        .color-swatch {
+            min-height: 88px;
+            border: 1px solid #747474;
+            border-radius: 6px;
+        }
+        .color-field label { display: flex; justify-content: space-between; gap: 8px; }
+        .color-field input[type=range] { width: 100%; margin: 0; cursor: pointer; }
+        #shade {
+            appearance: none;
+            height: 32px;
+            background: transparent;
+        }
+        #shade::-webkit-slider-runnable-track {
+            height: 12px;
+            border: 1px solid #777;
+            border-radius: 6px;
+            background: linear-gradient(to right, #000, var(--bright-color));
+        }
+        #shade::-moz-range-track {
+            height: 12px;
+            border: 1px solid #777;
+            border-radius: 6px;
+            background: linear-gradient(to right, #000, var(--bright-color));
+        }
+        #shade::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            margin-top: -5px;
+            border: 2px solid #333;
+            border-radius: 50%;
+            background: #fff;
+        }
+        #shade::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #333;
+            border-radius: 50%;
+            background: #fff;
+        }
+        .rgb-row { display: flex; gap: 8px; }
+        .rgb-row input { min-width: 0; font-family: ui-monospace, monospace; }
+        .rgb-row button { flex: none; min-height: 44px; }
+        #copy-status { min-height: 1.25em; margin: 0; color: var(--muted); font-size: .875rem; }
+        details summary { cursor: pointer; color: var(--muted); }
+        details .color-field { margin-top: 12px; }
+        @media (max-width: 560px) {
+            .color-picker { grid-template-columns: minmax(0, 1fr); }
+            .wheel { width: min(100%, 268px); }
+        }
+    </style>
+    <script src="rgb-color-picker.js" defer></script>
+</head>
+<body>
+    <header class="top">
+        <h1>RGB Color Picker</h1>
+        <a class="home-link" href="index.html#simulations">Back to Simulations</a>
+    </header>
+    <main class="panel color-picker" aria-label="Color picker">
+        <div class="wheel" id="color-wheel" aria-hidden="true">
+            <span class="wheel-marker" id="wheel-marker"></span>
+        </div>
+        <div class="color-controls">
+            <div class="color-swatch" id="color-swatch" aria-hidden="true"></div>
+            <div class="color-field">
+                <label for="shade">Shade <span id="shade-value"></span></label>
+                <input id="shade" type="range" min="0" max="100" value="100">
+            </div>
+            <div class="color-field">
+                <label for="rgb-code">RGB code</label>
+                <div class="rgb-row">
+                    <input id="rgb-code" type="text" readonly>
+                    <button id="copy-rgb" type="button">Copy RGB</button>
+                </div>
+                <p id="copy-status" role="status"></p>
+            </div>
+            <details>
+                <summary>Hue and saturation</summary>
+                <div class="color-field">
+                    <label for="hue">Hue</label>
+                    <input id="hue" type="range" min="0" max="359" value="140">
+                </div>
+                <div class="color-field">
+                    <label for="saturation">Saturation</label>
+                    <input id="saturation" type="range" min="0" max="100" value="65">
+                </div>
+            </details>
+        </div>
+    </main>
+</body>
+</html>

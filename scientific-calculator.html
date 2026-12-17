@@ -90,12 +90,21 @@ h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-sp
 .screen button { color: var(--ink); }
 .status-line button, .tool-heading button { padding: 2px 5px; border: none; border-radius: 3px; background: #54545415; font-size: .75rem; }
 .status-line button:hover, .tool-heading button:hover { background: #5454542c; }
-#home { display: grid; grid-template-rows: 22px 24px 38px 31px; gap: 2px; padding-top: 3px; }
+#home { display: grid; grid-template-rows: 22px 24px 44px 31px; gap: 2px; padding-top: 3px; }
 #home > * { min-width: 0; }
 .previous, .expression, #result { overflow: auto hidden; scrollbar-width: thin; white-space: nowrap; }
 .previous { font-size: .73rem; color: #585858; text-align: right; }
 .expression { align-self: end; font-size: .91rem; }
-#result { text-align: right; font-size: clamp(1.15rem,5vw,1.7rem); font-weight: 750; line-height: 36px; }
+.answer {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px;
+    background: transparent; border: 0; padding: 0 3px; color: inherit; text-align: right;
+}
+.answer-label { font-size: .85rem; font-weight: 650; }
+.answer:disabled { cursor: default; }
+.answer:disabled .answer-label { visibility: hidden; }
+.answer:enabled:hover { text-decoration: underline; text-underline-offset: .18em; }
+.answer:focus-visible { outline-color: #626262; outline-offset: 0; }
+#result { display: block; font-size: clamp(1.15rem,5vw,1.7rem); font-weight: 750; line-height: 40px; }
 #result.error { font-size: .83rem; color: #353535; }
 .entry { display: flex; gap: 8px; align-items: center; border-top: 1px solid #6b6b6b59; font-size: .95rem; }
 .entry span { color: #545454; }
@@ -201,7 +210,10 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
             <div id="home">
                 <div id="previous" class="previous"></div>
                 <div id="expression" class="expression"></div>
-                <output id="result" aria-live="polite">0</output>
+                <button type="button" id="use-answer" class="answer" aria-label="Insert Ans at the cursor" title="Insert Ans at the cursor" disabled>
+                    <span class="answer-label" aria-hidden="true">Ans</span>
+                    <output id="result" aria-live="polite">0</output>
+                </button>
                 <label class="entry"><span aria-hidden="true">›</span><input id="entry" aria-label="Calculate an expression" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0" maxlength="1200"></label>
             </div>
             <div id="tools" hidden>
@@ -859,27 +871,20 @@ const Calc = (() => {
 
 
 const $ = id => document.getElementById(id);
-const storageKey = "scientific-calculator-v1";
 const registerNames = ["x","y","z","t","a","b","c","d"];
 const variableValues = () => Object.fromEntries(registerNames.map(key=>[key,0]));
 const blankState = () => ({settings:{...Calc.defaults}, memory:variableValues(), history:[], lists:[[],[],[]],
     objects:{ma:[[1,0],[0,1]],mb:[[1,0],[0,1]],mc:[[1,0],[0,1]],va:[1,0,0],vb:[0,1,0],vc:[0,0,1]},
     table:{expression:"x^2",start:"0",step:"1",rows:"8",values:""}, operation:"ans", statVars:[], contrast:0, rng:null});
-function restore(){
-    try{
-        const saved=JSON.parse(localStorage.getItem(storageKey));
-        if(saved&&Array.isArray(saved.history)&&Array.isArray(saved.lists)&&saved.settings){
-            const initial=blankState();
-            return {...initial,...saved,objects:{...initial.objects,...saved.objects}};
-        }
-    }catch{}
-    return blankState();
-}
-let state=restore(), shift=false, powered=true, error="", decimalView=false, historyIndex=-1, overwrite=false;
+// Clear any saved session left by an earlier version of the calculator.
+try{localStorage.removeItem("scientific-calculator-v1");}catch{}
+let state=blankState(), shift=false, powered=true, error="", decimalView=false, historyIndex=-1, overwrite=false;
 let menuItems=[], menuIndex=0, panels=[], activeField=null, activeForm=null, cycle=null;
 const input=$("entry");
 const flag=$("indicators");
 const output=$("result");
+const answerButton=$("use-answer");
+input.value="";
 const fmt=(value,approx=false)=>Calc.format(value,state.settings,approx);
 const last=()=>state.history.at(-1);
 function randomNext(){
@@ -897,7 +902,6 @@ const evaluate=source=>Calc.evaluate(source,props());
 const number = source => Calc.real(evaluate(source));
 const literal=value=>Array.isArray(value)?"["+value.map(literal).join(",")+"]":
     value&&typeof value==="object"?"("+value.re+"+("+value.im+")*i)":String(value);
-const persist=()=>{try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}};
 const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
 
 function render(){
@@ -911,6 +915,7 @@ function render(){
     $("shift-key").setAttribute("aria-pressed",String(shift));
     $("home").closest(".screen").style.setProperty("--contrast",String(state.contrast));
     const previous=state.history.at(-2), current=last();
+    answerButton.disabled=!powered||!current||Boolean(error);
     $("previous").textContent=previous?previous.source+"  =  "+fmt(previous.value):"";
     $("expression").textContent=current?.source??"";
     output.classList.toggle("error",Boolean(error));
@@ -932,6 +937,14 @@ function workingInput(){
 }
 const coarsePointer=matchMedia("(pointer: coarse)");
 let touchKeypad=false;
+function handleKeypadPointer(event){
+    event.preventDefault();
+    touchKeypad=event.pointerType==="touch"||event.pointerType==="pen";
+    if((touchKeypad||coarsePointer.matches)&&document.activeElement?.matches("input,textarea")){
+        document.activeElement.blur();
+        activeField?.classList.add("keypad-target");
+    }
+}
 function focusEditor(field){
     if(!touchKeypad&&!coarsePointer.matches)field.focus({preventScroll:true});
 }
@@ -971,7 +984,7 @@ const pretty=source=>source.replace(/\bpi\b/gi,"π").replace(/\*/g,"×").replace
 function record(source,value,display=null,replay=source){
     state.history.push({source:pretty(source),replay,value,display});
     state.history=state.history.slice(-80);
-    input.value="";error="";decimalView=false;historyIndex=-1;persist();home();
+    input.value="";error="";decimalView=false;historyIndex=-1;home();
 }
 function calculate(){
     if(activeForm){activeForm.requestSubmit();return;}
@@ -1145,7 +1158,7 @@ function showMode(){
         choose("base","Base",[["10","DEC"],["16","HEX"],["2","BIN"],["8","OCT"]],String(s.base)),
         choose("style","Display",["Exact","Decimal","Classic"],s.style),
         choose("mixed","Fractions",[["false","Improper"],["true","Mixed"]],String(s.mixed))
-    ],v=>{state.settings={...s,...v,base:Number(v.base),mixed:v.mixed==="true"};persist();home();},"Apply");
+    ],v=>{state.settings={...s,...v,base:Number(v.base),mixed:v.mixed==="true"};home();},"Apply");
 }
 function history(){
     if(!state.history.length){
@@ -1162,14 +1175,14 @@ function memory(store=false){
         if(!store){insertFromMenu(literal(state.memory[name]));return;}
         try{
             const value=source?evaluate(source):last()?.value??0;
-            state.memory[name]=value;persist();record((source||"Ans")+" → "+name,value);
+            state.memory[name]=value;record((source||"Ans")+" → "+name,value);
         }catch(e){home();error=e.message;render();}
     },fmt(state.memory[name])]));
 }
 
 function clearVariables(){
     menu("Clear variables",[
-        ["Clear x, y, z, t, a, b, c, d",()=>{state.memory=variableValues();persist();home();}],
+        ["Clear x, y, z, t, a, b, c, d",()=>{state.memory=variableValues();home();}],
         ["Cancel",back]
     ]);
 }
@@ -1234,7 +1247,7 @@ function probability(){
         ...funcs([["Combinations","ncr","n, r"],["Permutations","npr","n, r"],["Random integer","randint","min, max"]]),
         ["Factorial",()=>insertFromMenu("!",true)],...tokens([["Random value","rand()"]]),
         ["Set random seed",()=>form("Random seed",[field("seed","Seed","1")],v=>{
-            seedRandom(number(v.seed));persist();home();
+            seedRandom(number(v.seed));home();
         },"Set seed")],
         ["Distributions",distributions]
     ]);
@@ -1275,7 +1288,7 @@ function numeric(){
         choose("variable","Solve for",registerNames,"x"),field("guess","Starting value","1")
     ],v=>{
         const [solution,residual]=Calc.solveEquation(v.equation,v.variable,number(v.guess),props());
-        state.memory[v.variable]=solution;persist();
+        state.memory[v.variable]=solution;
         tableView("Solution",["Variable","Value"],[[v.variable,solution],["Left − right",residual]]);
     },"Solve");
 }
@@ -1295,7 +1308,7 @@ function system(size){
         if(rows.some(r=>r.length!==size+1))throw new Error("Enter "+size+" coefficients and the right-hand side in each row.");
         const roots=Calc.linear(rows.map(row=>row.slice(0,size)),rows.map(row=>row[size]));
         for(const [i,key] of alphabet.entries())state.memory[key]=roots[i];
-        persist();tableView("Linear system solution",["Variable","Value"],roots.map((x,i)=>[alphabet[i],x]));
+        tableView("Linear system solution",["Variable","Value"],roots.map((x,i)=>[alphabet[i],x]));
     },"Solve");
 }
 function readList(source){
@@ -1313,7 +1326,7 @@ function data(){
             const convert=v.formula?Calc.parse(v.formula,state.settings.base,state.settings.style):null;
             const entries=readList(v.list);
             state.lists[i]=convert?entries.map(x=>Calc.real(Calc.evaluate(convert,{...props(),vars:{...props().vars,x}}))):entries;
-            persist();back();
+            back();
         },"Save list"),list.length+" values"]),
         ["Use list in expression",()=>menu("Insert list",tokens([["List L1","l1"],["List L2","l2"],["List L3","l3"]]))],
         ["Statistics",statistics],["Distributions",distributions]
@@ -1325,7 +1338,7 @@ function statistics(){
     const index=s=>Number(s.slice(1))-1;
     const list=s=>state.lists[index(s)];
     const stamp=(title,rows)=>{
-        state.statVars=rows;persist();tableView(title,["Statistic","Value"],rows);
+        state.statVars=rows;tableView(title,["Statistic","Value"],rows);
     };
     const stats=two=>form(two?"Two-variable statistics":"One-variable statistics",[
         selection("x","X list","L1"),...(two?[selection("y","Y list","L2")]:[]),
@@ -1383,7 +1396,7 @@ function functionTable(){
             if(!Number.isInteger(n)||n<1||n>200||step===0)throw new Error("Use 1–200 rows and a nonzero step.");
             x=Array.from({length:n},(_,i)=>start+i*step);
         }
-        state.table=v;persist();
+        state.table=v;
         tableView("Function table",["x","f(x)"],x.map(x=>{
             try{return [x,Calc.evaluate(expression,{...ctx,vars:{...ctx.vars,x}})];}
             catch{return [x,"Undefined"];}
@@ -1400,7 +1413,7 @@ function objects(matrix){
                 if(!Array.isArray(value)||!value.length||matrix&&(!Array.isArray(value[0])||value.length>10||value[0].length>10||
                     value.some(row=>!Array.isArray(row)||row.length!==value[0].length||row.some(x=>typeof x!=="number"))))
                     throw new Error(matrix?"Enter a rectangular matrix such as [[1,2],[3,4]].":"Enter a nonempty vector.");
-                state.objects[id]=value;persist();back();
+                state.objects[id]=value;back();
             },"Save")]
         ]),
         ...funcs(matrix?[["Transpose","transpose"],["Determinant","det"],["Inverse","inverse"],["Row reduction","rref"],["Identity matrix","identity"]]:
@@ -1429,7 +1442,7 @@ function storedOperation(set){
         form("Store operation",[field("expression","Expression in Ans",state.operation,"ans*1.025")],v=>{
             const expression=/^[+*/^−-]/.test(v.expression)?"ans"+v.expression:v.expression;
             Calc.parse(expression,state.settings.base,state.settings.style);
-            state.operation=expression;persist();home();
+            state.operation=expression;home();
         },"Store");
         return;
     }
@@ -1451,7 +1464,7 @@ function help(){
     });
 }
 function reset(){
-    menu("Reset calculator",[["Reset history, memory, lists and modes",()=>{state=blankState();overwrite=false;persist();clear();home();}],["Cancel",back]]);
+    menu("Reset calculator",[["Reset history, memory, lists and modes",()=>{state=blankState();overwrite=false;clear();home();}],["Cancel",back]]);
 }
 
 function fractionEntry(mixed=false){
@@ -1469,17 +1482,17 @@ function fractionEntry(mixed=false){
 function baseMenu(){
     menu("Number base",[
         ...[[10,"DEC"],[16,"HEX"],[2,"BIN"],[8,"OCT"]].map(([base,label])=>[label,()=>{
-            state.settings.base=base;persist();home();
+            state.settings.base=base;home();
         },state.settings.base===base?"Selected":""]),
         ["Convert and use logic",logic]
     ]);
 }
 
 function contrast(delta){
-    state.contrast=Math.max(-3,Math.min(3,state.contrast+delta));persist();render();
+    state.contrast=Math.max(-3,Math.min(3,state.contrast+delta));render();
 }
 function toggleMixed(){
-    state.settings.mixed=!state.settings.mixed;decimalView=false;persist();render();
+    state.settings.mixed=!state.settings.mixed;decimalView=false;render();
 }
 function systemMenu(){
     menu("Linear systems",[["2 × 2",()=>system(2)],["3 × 3",()=>system(3)]]);
@@ -1522,7 +1535,7 @@ const keyRows=[
         digit("1","A",literalKey("A")),digit("2","B",literalKey("B")),digit("3","C",literalKey("C")),
         run("≈ ⇄",()=>{decimalView=!decimalView;render();},"F ⇄ D",()=>{decimalView=!decimalView;render();},"operator")],
     [run("On",()=>{powered=true;home();},"Off",()=>{powered=false;home();}),
-        digit("0","Reset",reset),digit(".",",",literalKey(",")),run("(−)",literalKey("-"),"Ans",literalKey("ans")),
+        digit("0","Reset",reset),digit(".",",",literalKey(",")),run("(−)",literalKey("-"),"Ans",literalKey("Ans")),
         run("Enter",calculate,null,null,"enter")]
 ];
 
@@ -1545,14 +1558,7 @@ function keypad(root,keys){
         button.setAttribute("aria-label",key.label);
         if(key.label==="2nd")button.id="shift-key";
         button.append(alt,main);
-        button.addEventListener("pointerdown",event=>{
-            event.preventDefault();
-            touchKeypad=event.pointerType==="touch"||event.pointerType==="pen";
-            if((touchKeypad||coarsePointer.matches)&&document.activeElement?.matches("input,textarea")){
-                document.activeElement.blur();
-                activeField?.classList.add("keypad-target");
-            }
-        });
+        button.addEventListener("pointerdown",handleKeypadPointer);
         button.addEventListener("click",()=>tap(key));
         root.append(button);
     }
@@ -1561,6 +1567,8 @@ const arrowPad=make("div",undefined,"arrows"), keypadGrid=$("keypad");
 keypad(arrowPad,arrows);keypadGrid.append(arrowPad);
 for(const keys of keyRows)keypad(keypadGrid,keys);
 $("history").onclick=history;$("help").onclick=help;$("back").onclick=back;
+answerButton.addEventListener("pointerdown",handleKeypadPointer);
+answerButton.addEventListener("click",()=>put("Ans"));
 input.addEventListener("input",()=>{cycle=null;historyIndex=-1;error="";render();});
 input.addEventListener("click",()=>{cycle=null;});
 document.addEventListener("keydown",e=>{

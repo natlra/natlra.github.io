@@ -129,8 +129,17 @@
             object-fit: contain;
             background-color: rgba(0, 0, 0, 0.45);
             display: block;
-            cursor: zoom-in;
             padding: 10px;
+        }
+
+        .zoomable {
+            display: block;
+            cursor: zoom-in;
+        }
+
+        .zoomable:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: -4px;
         }
 
         .figure-card.large img {
@@ -169,37 +178,66 @@
         }
 
         .lightbox {
-            position: fixed;
-            inset: 0;
-            background-color: rgba(0, 0, 0, 0.9);
-            display: none;
-            align-items: center;
-            justify-content: center;
-            z-index: 1000;
-            padding: 30px;
+            width: 100%;
+            height: 100dvh;
+            max-width: none;
+            max-height: none;
+            margin: 0;
+            padding: 8px clamp(8px, 2vw, 20px) clamp(8px, 2vw, 20px);
+            border: 0;
+            color: #fff;
+            background-color: rgba(0, 0, 0, 0.94);
         }
 
-        .lightbox.active {
+        .lightbox[open] {
+            display: grid;
+            grid-template-rows: auto minmax(0, 1fr);
+            gap: 8px;
+        }
+
+        html:has(.lightbox[open]) {
+            overflow: hidden;
+        }
+
+        .lightbox-actions {
             display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .lightbox-actions button {
+            min-height: 44px;
+            padding: 6px 14px;
+            border: 1px solid #777;
+            border-radius: 6px;
+            background: #242424;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .lightbox-actions button:hover,
+        .lightbox-actions button[aria-pressed="true"] {
+            background: #444;
+        }
+
+        .lightbox-view {
+            display: flex;
+            overflow: auto;
         }
 
         .lightbox img {
-            max-width: 95vw;
-            max-height: 90vh;
+            flex: none;
+            display: block;
+            margin: auto;
+            max-width: 100%;
+            max-height: 100%;
             object-fit: contain;
-            border-radius: 10px;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
-            background-color: #111;
         }
 
-        .lightbox-close {
-            position: absolute;
-            top: 18px;
-            right: 24px;
-            font-size: 2rem;
-            color: #fff;
-            cursor: pointer;
-            line-height: 1;
+        .lightbox-view.actual-size img {
+            max-width: none;
+            max-height: none;
         }
 
         footer {
@@ -302,14 +340,18 @@
 
             <div class="figure-grid">
                 <div class="figure-card large">
-                    <img src="Report_Figure08_IsometricAssembly.png" alt="Figure 8 Isometric View of Assembly" class="zoomable">
+                    <a class="zoomable" href="matcha-mill/isometric-assembly.webp" aria-haspopup="dialog">
+                        <img src="Report_Figure08_IsometricAssembly.png" alt="Figure 8 Isometric View of Assembly">
+                    </a>
                     <div class="caption">
                         <h4>Isometric View of Assembly</h4>
                         <p>The matcha mill is designed as a modular, vertically integrated grinding system optimized for single-dose, cafe scale operation.</p>
                     </div>
                 </div>
                 <div class="figure-card large">
-                    <img src="Presentation_Prototypes.png" alt="Presentation Prototypes" class="zoomable">
+                    <a class="zoomable" href="matcha-mill/prototype.webp" aria-haspopup="dialog">
+                        <img src="Presentation_Prototypes.png" alt="Presentation Prototypes" loading="lazy">
+                    </a>
                     <div class="caption">
                         <h4>Prototype</h4>
                         <p>Initial prototype progression.</p>
@@ -329,21 +371,27 @@
 
             <div class="figure-grid">
                 <div class="figure-card">
-                    <img src="Report_Figure10_ExplodedAssembly.png" alt="Figure 10 Exploded View of Assembly" class="zoomable">
+                    <a class="zoomable" href="matcha-mill/exploded-assembly.webp" aria-haspopup="dialog">
+                        <img src="Report_Figure10_ExplodedAssembly.png" alt="Figure 10 Exploded View of Assembly" loading="lazy">
+                    </a>
                     <div class="caption">
                         <h4>Exploded View of Assembly</h4>
                         <p>Output gear, input gear, weighted pillar, center rod, motor bracket, grinding head, T-frame, bowl, actuator base or sleeve, gear separator, support frame, grinding bowl base, and stainless steel grinding plates.</p>
                     </div>
                 </div>
                 <div class="figure-card">
-                    <img src="Report_Figure13_LinearActuatorThrustBearing.png" alt="Figure 13 Linear Actuator Thrust Bearing Assembly" class="zoomable">
+                    <a class="zoomable" href="matcha-mill/thrust-bearing.webp" aria-haspopup="dialog">
+                        <img src="Report_Figure13_LinearActuatorThrustBearing.png" alt="Figure 13 Linear Actuator Thrust Bearing Assembly" loading="lazy">
+                    </a>
                     <div class="caption">
                         <h4>Linear Actuator Assembly</h4>
                         <p>A thrust bearing assembly redirects axial grinding loads directly into the stainless steel grinding plates, ensuring smooth rotational motion while preventing excessive stress on the motor, belt system and structural components.</p>
                     </div>
                 </div>
                 <div class="figure-card">
-                    <img src="Report_Figure24_WoodenEnclosure.png" alt="Figure 24 Wooden Enclosure" class="zoomable">
+                    <a class="zoomable" href="matcha-mill/wooden-enclosure.webp" aria-haspopup="dialog">
+                        <img src="Report_Figure24_WoodenEnclosure.png" alt="Figure 24 Wooden Enclosure" loading="lazy">
+                    </a>
                     <div class="caption">
                         <h4>Wooden Enclosure</h4>
                         <p>A fully enclosed wooden housing surrounds the mechanical and electrical systems, protecting users from accidental contact with moving components while also providing electrical insulation, reducing exposure to dust and debris, and offering sound dampening benefits.</p>
@@ -366,21 +414,27 @@
 
    
         <div class="figure-card large">
-            <img src="Report_Figure15_ManualMillTestingSetup.png" alt="Figure 15 Manual Mill Testing Setup" class="zoomable">
+            <a class="zoomable" href="matcha-mill/manual-testing.webp" aria-haspopup="dialog">
+                <img src="Report_Figure15_ManualMillTestingSetup.png" alt="Figure 15 Manual Mill Testing Setup" loading="lazy">
+            </a>
             <div class="caption">
                 <h4>Manual Mill Testing Setup</h4>
                 <p>The setup above shows the testing setup used to determine which force, RPM, and time needed to grind down to particle size.</p>
             </div>
         </div>
         <div class="figure-card large">
-            <img src="Report_Figure18_RPMVsParticleSize.png" alt="Figure 18 RPM vs Average Particle Size" class="zoomable">
+            <a class="zoomable" href="matcha-mill/rpm-particle-size.webp" aria-haspopup="dialog">
+                <img src="Report_Figure18_RPMVsParticleSize.png" alt="Figure 18 RPM vs Average Particle Size" loading="lazy">
+            </a>
             <div class="caption">
                 <h4>RPM vs. Average Particle Size</h4>
                 <p>The grinding head RPM versus the corresponding average particle size showed that 120 RPM was the lowest usable RPM that provided the most optimal results.</p>
             </div>
         </div>
         <div class="figure-card large">
-            <img src="MatchaMill_Microscope.jpg" alt="Microscope image of matcha particles" class="zoomable">
+            <a class="zoomable" href="MatchaMill_Microscope.jpg" aria-haspopup="dialog">
+                <img src="MatchaMill_Microscope.jpg" alt="Microscope image of matcha particles" loading="lazy">
+            </a>
             <div class="caption">
                 <h4>Microscope Particle Evaluation</h4>
                 <p>Microscope image used to evaluate very small matcha particles with Gryphax and compare particle consistency after grinding.</p>
@@ -404,10 +458,15 @@
         <p>Thank you for reading.</p>
     </footer>
 
-    <div class="lightbox" id="lightbox">
-        <span class="lightbox-close" id="lightboxClose">&times;</span>
-        <img id="lightboxImage" src="" alt="Expanded image">
-    </div>
+    <dialog class="lightbox" id="lightbox" aria-label="Enlarged Matcha Mill image">
+        <div class="lightbox-actions">
+            <button type="button" id="lightboxZoom" aria-pressed="false">100%</button>
+            <button type="button" id="lightboxClose" autofocus>Close</button>
+        </div>
+        <div class="lightbox-view" id="lightboxView" tabindex="0" role="region" aria-label="Image viewport">
+            <img id="lightboxImage" alt="">
+        </div>
+    </dialog>
 
     <script>
         document.querySelectorAll('.sub-nav a').forEach(link => {
@@ -427,29 +486,31 @@
 
         const lightbox = document.getElementById('lightbox');
         const lightboxImage = document.getElementById('lightboxImage');
+        const lightboxView = document.getElementById('lightboxView');
+        const lightboxZoom = document.getElementById('lightboxZoom');
         const lightboxClose = document.getElementById('lightboxClose');
 
-        document.querySelectorAll('.zoomable').forEach(img => {
-            img.addEventListener('click', function () {
-                lightboxImage.src = this.src;
-                lightboxImage.alt = this.alt;
-                lightbox.classList.add('active');
+        document.querySelectorAll('.zoomable').forEach(link => {
+            link.addEventListener('click', event => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                lightboxImage.src = link.href;
+                lightboxImage.alt = link.querySelector('img').alt;
+                lightboxView.classList.remove('actual-size');
+                lightboxZoom.setAttribute('aria-pressed', 'false');
+                lightbox.showModal();
             });
         });
 
-        lightboxClose.addEventListener('click', function () {
-            lightbox.classList.remove('active');
+        lightboxZoom.addEventListener('click', () => {
+            const actualSize = lightboxView.classList.toggle('actual-size');
+            lightboxZoom.setAttribute('aria-pressed', String(actualSize));
         });
 
-        lightbox.addEventListener('click', function (e) {
-            if (e.target === lightbox) {
-                lightbox.classList.remove('active');
-            }
-        });
-
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
-                lightbox.classList.remove('active');
+        lightboxClose.addEventListener('click', () => lightbox.close());
+        lightbox.addEventListener('click', event => {
+            if (event.target === lightbox || event.target === lightboxView) {
+                lightbox.close();
             }
         });
     </script>
