@@ -6,6 +6,8 @@
     <title>RGB Color Picker</title>
     <link rel="stylesheet" href="toolkit.css?v=3">
     <style>
+        body { display: flex; flex-direction: column; min-height: 100dvh; }
+        .home-footer { margin-top: auto; }
         .color-picker {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -94,8 +96,14 @@
 </head>
 <body>
     <header class="top">
-        <h1>RGB Color Picker</h1>
-        <a class="home-link" href="index.html#simulations">Back to Simulations</a>
+        <div class="nav">
+            <h1>RGB Color Picker</h1>
+            <nav class="nav" aria-label="Tools">
+                <a href="simulation04.html">TraceBench</a>
+                <a href="simulation05.html">PDF Combiner</a>
+                <a href="scientific-calculator.html">Calculator</a>
+            </nav>
+        </div>
     </header>
     <main class="panel color-picker" aria-label="Color picker">
         <div class="wheel" id="color-wheel" aria-hidden="true">
@@ -137,5 +145,6 @@
             </details>
         </div>
     </main>
+    <footer class="home-footer"><a class="home-link" href="index.html">Back to Home</a></footer>
 </body>
 </html>
