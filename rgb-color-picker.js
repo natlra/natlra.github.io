@@ -1,6 +1,7 @@
 const wheel = document.getElementById("color-wheel");
 const marker = document.getElementById("wheel-marker");
 const swatch = document.getElementById("color-swatch");
+const surfaceImage = document.getElementById("surface-image");
 const hue = document.getElementById("hue");
 const saturation = document.getElementById("saturation");
 const shade = document.getElementById("shade");
@@ -36,6 +37,7 @@ function renderColor() {
     const selected = rgbChannels(angle, radius, shade.valueAsNumber / 100);
     const rgb = rgbColor(selected);
     swatch.style.backgroundColor = rgb;
+    surfaceImage.style.setProperty("--surface-color", rgb);
     shade.style.setProperty("--bright-color", rgbColor(rgbChannels(angle, radius, 1)));
     shadeValue.textContent = shade.value + "%";
     rgbCode.value = rgb;

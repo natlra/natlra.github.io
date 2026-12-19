@@ -8,14 +8,19 @@
     <style>
         body { display: flex; flex-direction: column; min-height: 100dvh; }
         .home-footer { margin-top: auto; }
+        .picker-workspace {
+            display: grid;
+            grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+            gap: clamp(16px, 3vw, 28px);
+            width: min(calc(100% - 24px), 1180px);
+            margin: clamp(16px, 5vh, 48px) auto;
+        }
         .color-picker {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             align-items: center;
-            gap: clamp(20px, 5vw, 40px);
-            width: min(calc(100% - 24px), 720px);
-            margin: clamp(16px, 5vh, 48px) auto;
-            padding: clamp(16px, 4vw, 28px);
+            gap: clamp(16px, 2vw, 24px);
+            padding: clamp(16px, 2vw, 24px);
         }
         .wheel {
             position: relative;
@@ -87,12 +92,46 @@
         #copy-status { min-height: 1.25em; margin: 0; color: var(--muted); font-size: .875rem; }
         details summary { cursor: pointer; color: var(--muted); }
         details .color-field { margin-top: 12px; }
-        @media (max-width: 560px) {
+        .surface-preview {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin: 0;
+            padding: clamp(12px, 2vw, 20px);
+        }
+        .surface-image {
+            width: 100%;
+            margin: auto;
+            border-radius: 6px;
+            overflow: hidden;
+            isolation: isolate;
+            background-color: var(--surface-color, #59ff90);
+            background-color: color-mix(in srgb, var(--surface-color, #59ff90) 90%, #b5b5b5);
+        }
+        .surface-image img {
+            display: block;
+            width: 100%;
+            height: auto;
+            filter: grayscale(1) brightness(1.85);
+            mix-blend-mode: multiply;
+        }
+        .surface-preview figcaption {
+            color: var(--muted);
+            text-align: center;
+            line-height: 1.5;
+            font-size: .85rem;
+        }
+        .surface-preview [role="math"] { display: inline-block; white-space: nowrap; }
+        @media (max-width: 1050px) {
             .color-picker { grid-template-columns: minmax(0, 1fr); }
             .wheel { width: min(100%, 268px); }
+            .surface-preview { align-self: start; }
+        }
+        @media (max-width: 690px) {
+            .picker-workspace { grid-template-columns: minmax(0, 1fr); }
         }
     </style>
-    <script src="rgb-color-picker.js?v=3" defer></script>
+    <script src="rgb-color-picker.js?v=4" defer></script>
 </head>
 <body>
     <header class="top">
@@ -105,45 +144,55 @@
             </nav>
         </div>
     </header>
-    <main class="panel color-picker" aria-label="Color picker">
-        <div class="wheel" id="color-wheel" aria-hidden="true">
-            <span class="wheel-marker" id="wheel-marker"></span>
-        </div>
-        <div class="color-controls">
-            <div class="color-swatch" id="color-swatch" aria-hidden="true"></div>
-            <div class="color-field">
-                <label for="shade">Shade <span id="shade-value"></span></label>
-                <input id="shade" type="range" min="0" max="100" value="100">
+    <main class="picker-workspace">
+        <section class="panel color-picker" aria-label="Color picker controls">
+            <div class="wheel" id="color-wheel" aria-hidden="true">
+                <span class="wheel-marker" id="wheel-marker"></span>
             </div>
-            <div class="color-codes">
+            <div class="color-controls">
+                <div class="color-swatch" id="color-swatch" aria-hidden="true"></div>
                 <div class="color-field">
-                    <label for="rgb-code">RGB code</label>
-                    <div class="code-row">
-                        <input id="rgb-code" type="text" readonly>
-                        <button id="copy-rgb" type="button">Copy RGB</button>
-                    </div>
+                    <label for="shade">Shade <span id="shade-value"></span></label>
+                    <input id="shade" type="range" min="0" max="100" value="100">
                 </div>
-                <div class="color-field">
-                    <label for="hex-code">HEX code</label>
-                    <div class="code-row">
-                        <input id="hex-code" type="text" readonly>
-                        <button id="copy-hex" type="button">Copy HEX</button>
+                <div class="color-codes">
+                    <div class="color-field">
+                        <label for="rgb-code">RGB code</label>
+                        <div class="code-row">
+                            <input id="rgb-code" type="text" readonly>
+                            <button id="copy-rgb" type="button">Copy RGB</button>
+                        </div>
                     </div>
+                    <div class="color-field">
+                        <label for="hex-code">HEX code</label>
+                        <div class="code-row">
+                            <input id="hex-code" type="text" readonly>
+                            <button id="copy-hex" type="button">Copy HEX</button>
+                        </div>
+                    </div>
+                    <p id="copy-status" role="status"></p>
                 </div>
-                <p id="copy-status" role="status"></p>
+                <details>
+                    <summary>Hue and saturation</summary>
+                    <div class="color-field">
+                        <label for="hue">Hue</label>
+                        <input id="hue" type="range" min="0" max="359" value="140">
+                    </div>
+                    <div class="color-field">
+                        <label for="saturation">Saturation</label>
+                        <input id="saturation" type="range" min="0" max="100" value="65">
+                    </div>
+                </details>
             </div>
-            <details>
-                <summary>Hue and saturation</summary>
-                <div class="color-field">
-                    <label for="hue">Hue</label>
-                    <input id="hue" type="range" min="0" max="359" value="140">
-                </div>
-                <div class="color-field">
-                    <label for="saturation">Saturation</label>
-                    <input id="saturation" type="range" min="0" max="100" value="65">
-                </div>
-            </details>
-        </div>
+        </section>
+        <figure class="panel surface-preview">
+            <div class="surface-image" id="surface-image">
+                <img src="rgb-implicit-surface.png" width="1100" height="1100" alt="Shaded three-dimensional cubic surface">
+            </div>
+            <figcaption>Background visual generated from the implicit equation
+                <span role="math" aria-label="x cubed plus y cubed plus z cubed equals x plus y plus z"><var>x</var><sup>3</sup> + <var>y</var><sup>3</sup> + <var>z</var><sup>3</sup> = <var>x</var> + <var>y</var> + <var>z</var></span>.
+            </figcaption>
+        </figure>
     </main>
     <footer class="home-footer"><a class="home-link" href="index.html">Back to Home</a></footer>
 </body>

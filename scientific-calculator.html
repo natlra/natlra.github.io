@@ -199,6 +199,8 @@ h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-sp
 .key.enter { background: #acacac; color: #262626; border-color: #c6c6c6; }
 .key.enter .alt { color: #404040; }
 footer { margin-top: 15px; color: #cccccc; text-align: center; font-size: .69rem; }
+.visual-credit { margin: 8px 0 0; font-size: .78rem; line-height: 1.5; }
+.visual-credit [role="math"] { display: inline-block; white-space: nowrap; }
 footer span { padding: 0 4px; color: #b9b9b9; }
 footer kbd { font-size: .68rem; color: #f4f4f4; }
 @media (max-width: 410px) {
@@ -243,7 +245,12 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
             </div>
         </section>
         <div id="keypad" class="keypad" aria-label="Calculator keypad"></div>
-        <footer><kbd>Enter</kbd> Calculate <span>·</span> <kbd>↑</kbd> Recall <span>·</span> <kbd>F2</kbd> Shift</footer>
+        <footer>
+            <kbd>Enter</kbd> Calculate <span>·</span> <kbd>↑</kbd> Recall <span>·</span> <kbd>F2</kbd> Shift
+            <p class="visual-credit">Background visual generated from the implicit equation
+                <span role="math" aria-label="sine of y squared times x cubed equals cosine of y cubed times x squared">sin(<var>y</var><sup>2</sup> <var>x</var><sup>3</sup>) = cos(<var>y</var><sup>3</sup> <var>x</var><sup>2</sup>)</span>.
+            </p>
+        </footer>
     </main>
     <a class="home-link" href="index.html">Back to Home</a>
     <script>
