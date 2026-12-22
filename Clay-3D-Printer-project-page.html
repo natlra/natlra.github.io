@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Senior Design - Continuous-Feed Clay 3D Printer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            min-height: 100%;
+            font-family: Arial, sans-serif;
+            color: #fff;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            position: relative;
+            background-color: #111;
+        }
+
+        .background-image {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -2;
+            overflow: hidden;
+        }
+
+        .background-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: brightness(32%);
+        }
+
+        .sticky-header {
+            background-color: rgba(0, 0, 0, 0.85);
+            padding: 20px;
+            text-align: center;
+            width: 100%;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.5);
+        }
+
+        .sticky-header h1 {
+            font-size: 2.4em;
+            margin-bottom: 8px;
+        }
+
+        .sticky-header p {
+            color: #d3d3d3;
+            font-size: 1em;
+        }
+
+        .sub-nav {
+            margin-top: 12px;
+        }
+
+        .sub-nav a {
+            color: #d3d3d3;
+            margin: 0 12px;
+            text-decoration: none;
+            font-size: 0.95em;
+            border-bottom: 1px solid transparent;
+            transition: border-color 0.2s ease, color 0.2s ease;
+        }
+
+        .sub-nav a:hover {
+            border-bottom: 1px solid #d3d3d3;
+            color: #fff;
+        }
+
+        .content {
+            margin: 30px auto 50px auto;
+            width: 90%;
+            max-width: 1050px;
+        }
+
+        section {
+            background-color: rgba(0, 0, 0, 0.72);
+            padding: 24px;
+            margin: 25px 0;
+            border-radius: 12px;
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.45);
+        }
+
+        section h2 {
+            font-size: 1.7em;
+            margin-bottom: 14px;
+            color: #d3d3d3;
+            border-bottom: 2px solid #808080;
+            padding-bottom: 6px;
+        }
+
+        section p {
+            line-height: 1.75;
+            text-align: justify;
+            margin-bottom: 16px;
+        }
+
+        .figure-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 18px;
+            margin-top: 18px;
+        }
+
+        .figure-card {
+            background-color: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+        }
+
+        .figure-card img {
+            width: 100%;
+            height: 240px;
+            object-fit: contain;
+            background-color: rgba(0, 0, 0, 0.45);
+            display: block;
+            padding: 10px;
+        }
+
+        .zoomable {
+            display: block;
+            cursor: zoom-in;
+        }
+
+        .zoomable:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: -4px;
+        }
+
+        .figure-card.large img {
+            height: 320px;
+        }
+
+        .figure-card .caption {
+            padding: 12px 14px 14px 14px;
+        }
+
+        .figure-card .caption h4 {
+            font-size: 1em;
+            margin-bottom: 6px;
+            color: #ffffff;
+        }
+
+        .figure-card .caption p {
+            font-size: 0.95em;
+            margin-bottom: 0;
+            color: #d9d9d9;
+            text-align: left;
+            line-height: 1.55;
+        }
+
+        .full-width-image {
+            width: 100%;
+            max-width: 900px;
+            display: block;
+            margin: 18px auto 0 auto;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+            object-fit: contain;
+            background-color: rgba(0, 0, 0, 0.45);
+            cursor: zoom-in;
+            padding: 10px;
+        }
+
+        .lightbox {
+            width: 100%;
+            height: 100dvh;
+            max-width: none;
+            max-height: none;
+            margin: 0;
+            padding: 8px clamp(8px, 2vw, 20px) clamp(8px, 2vw, 20px);
+            border: 0;
+            color: #fff;
+            background-color: rgba(0, 0, 0, 0.94);
+        }
+
+        .lightbox[open] {
+            display: grid;
+            grid-template-rows: auto minmax(0, 1fr);
+            gap: 8px;
+        }
+
+        html:has(.lightbox[open]) {
+            overflow: hidden;
+        }
+
+        .lightbox-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .lightbox-actions button {
+            min-height: 44px;
+            padding: 6px 14px;
+            border: 1px solid #777;
+            border-radius: 6px;
+            background: #242424;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .lightbox-actions button:hover,
+        .lightbox-actions button[aria-pressed="true"] {
+            background: #444;
+        }
+
+        .lightbox-view {
+            display: flex;
+            overflow: auto;
+        }
+
+        .lightbox img {
+            flex: none;
+            display: block;
+            margin: auto;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .lightbox-view.actual-size img {
+            max-width: none;
+            max-height: none;
+        }
+
+        footer {
+            text-align: center;
+            color: #d3d3d3;
+            padding: 20px 0 35px 0;
+        }
+
+        @media (max-width: 700px) {
+            .sticky-header h1 {
+                font-size: 1.95em;
+            }
+
+            .sub-nav a {
+                display: inline-block;
+                margin: 6px 8px;
+            }
+
+            .figure-card img,
+            .figure-card.large img {
+                height: 220px;
+            }
+        }
+
+        /* Distinct summary banner, section tabs, and 2048-style home control. */
+        header.project-header {
+            background: rgba(17,17,17,.96); color: #fff; text-align: center;
+            width: 100%; padding: 20px; margin: 0; box-sizing: border-box;
+            position: sticky; top: 0; z-index: 20; box-shadow: 0 4px 6px #0008;
+            font-family: Arial, sans-serif;
+        }
+        header.project-header h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); margin: 0 0 12px; line-height: 1.2; }
+        header.project-header .sub-nav {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+            margin: 0; padding: 12px 0 0; border-top: 1px solid #ffffff26;
+        }
+        header.project-header .sub-nav a {
+            display: inline-block; color: #e8e8e8; background: #292929;
+            border: 1px solid #555; border-radius: 6px; margin: 0;
+            padding: 8px 14px; font-size: .9rem; line-height: 1.35; text-decoration: none;
+            transition: background-color .2s, border-color .2s;
+        }
+        header.project-header .sub-nav a:hover { background: #424242; border-color: #aaa; color: #fff; }
+
+        header.project-header .project-summary {
+            display: block; width: 100%; max-width: 1050px; box-sizing: border-box;
+            margin: 0 auto 14px; padding: 12px 18px;
+            background: #191919; border: 0;
+            border-radius: 0; box-shadow: none; text-align: center;
+        }
+        header.project-header .project-summary p {
+            color: #b8b8b8; margin: 0; font-size: .95rem; line-height: 1.5;
+            font-weight: normal; text-align: center;
+        }
+        .back-to-home {
+            position: fixed; bottom: 20px; left: 20px; padding: 10px 20px;
+            background-color: #555555; color: white; border: none; border-radius: 5px;
+            font-family: Arial, sans-serif; font-size: 16px; line-height: normal;
+            text-decoration: none; cursor: pointer; transition: background-color .3s ease; z-index: 100;
+        }
+        .back-to-home:hover { background-color: #707070; }
+        .back-to-home:focus-visible, .sub-nav a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+        body { padding-bottom: 80px; }
+        @media (max-width: 700px) {
+            header.project-header { padding: 14px 12px; }
+            header.project-header .sub-nav a { padding: 7px 10px; font-size: .82rem; }
+            header.project-header .project-summary { padding: 10px 12px; margin: 0 auto 12px; }
+        }
+
+
+        html, body { overflow-x: clip; }
+        body { isolation: isolate; }
+        html { scroll-padding-top: calc(var(--header-height, 180px) + 12px); }
+        .figure-card .zoomable { display: block; }
+        .figure-card img[src$="pressure-control.png"], .lightbox img[src$="pressure-control.png"] { background: #181a1c; }
+        .fabrication-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .manual-link { display: inline-block; padding: 12px 16px; border: 1px solid #777; border-radius: 6px; color: #fff; background: #292929; text-decoration: none; }
+        .manual-link:hover { background: #424242; border-color: #aaa; }
+        .manual-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+        .figure-grid + p, .figure-card + p { margin-top: 18px; }
+        .video-card { margin-top: 18px; }
+        .video-card video { display: block; width: 100%; max-height: 560px; background: #0a0a0a; }
+        .results { width: 100%; border-collapse: collapse; margin: 18px 0; }
+        .results th, .results td { text-align: left; padding: 12px 14px; vertical-align: top; border: 1px solid #ffffff22; }
+        .results th { background: #ffffff12; }
+        .results td { color: #d9d9d9; line-height: 1.5; }
+        .results .value { font-weight: bold; color: #fff; }
+        .table-wrap { overflow-x: auto; }
+        .download-link { color: #ddd; text-underline-offset: 4px; }
+        .figure-card.wide { margin-top: 18px; }
+        .figure-card.wide img { height: auto; max-height: 580px; background: #111; }
+        .figure-card.diagram img { max-height: none; }
+        .figure-card.graph img { max-height: none; }
+        section h3 { color: #e2e2e2; margin: 20px 0 10px; font-size: 1.15rem; }
+        @media (max-width: 700px) {
+            .content { width: calc(100% - 24px); margin-top: 18px; }
+            section { padding: 16px; }
+            section p { text-align: left; }
+            .figure-grid { grid-template-columns: minmax(0, 1fr); }
+            .results th, .results td { padding: 9px; font-size: .88rem; }
+        }
+        @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+    <div class="background-image" aria-hidden="true">
+        <img src="clay-printer/large-vase.jpg" alt="">
+    </div>
+    <header class="sticky-header project-header">
+        <h1>Continuous-Feed Clay 3D Printer</h1>
+        <div class="project-summary" aria-label="Page description"><p>Senior Design | Controls integration, fabrication, and continuous-feed ceramic printing</p></div>
+        <nav class="sub-nav" aria-label="Page sections">
+            <a href="#overview">Overview</a>
+<a href="#role">My Role</a>
+<a href="#controls">Controls</a>
+<a href="#mechanical">Mechanical Design</a>
+<a href="#testing">Testing</a>
+<a href="#timelapse">Timelapse</a>
+<a href="#conclusion">Conclusion</a>
+<a href="#thanks">Acknowledgments</a>
+        </nav>
+    </header>
+    <main class="content">
+        <section id="overview">
+            <h2>Project Overview</h2>
+            <p>For my Colorado State University senior design project (MECH 486A/B, 2026), our team upgraded a continuous-feed clay 3D printer used by the CSU Department of Art and Art History. The goal was to address the limitations of the existing system, including primary auger stalling, restrictive clay infeed, pressure loss through a 10 ft hose, and dependence on ceiling-mounted hose support.</p>
+            <p>From our preliminary review in March through the critical design review in May and final implementation in December 2026, we focused on improving reliability and practical studio operation. The printer builds large ceramic geometries by moving a nozzle along an XYZ toolpath while depositing successive beads of clay. Our retrofit retained the Peter Pugger clay supply, Cartesian gantry, and Duet 3 6XD motion controller while improving the drive, clay transport, pressure feedback, and ability to start and stop deposition.</p>
+<div class="figure-grid ">
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/large-vase.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/large-vase.jpg" alt="Large ribbed ceramic vessel next to the clay printer" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Large-Format Ceramic Printing</h4>
+                        <p>A large ceramic print illustrates the scale of the existing studio printer and its continuous-feed process.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/printer-cad.png" aria-haspopup="dialog">
+                        <img src="clay-printer/printer-cad.png" alt="Isometric CAD of the gantry and clay pumping system" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Final System CAD</h4>
+                        <p>Final report rendering of the gantry, primary auger drive, Peter Pugger interface, and associated control assemblies.</p>
+                    </figcaption>
+                </figure></div>
+        </section>
+<section id="role">
+            <h2>My Role</h2>
+            <p>My role on the four-person senior design team was controls integration and fabrication. I designed the pressure-control system and electrical wiring for the primary auger drive, developed and revised the electrical schematic in EasyEDA, and helped bring the mechanical and electrical systems together.</p>
+            <p>On the fabrication side, I welded the auger flighting and shaft, re-welded Del's original auger piping, and welded the counterweight system. Fabrication also included milling a shaft keyway for the drive coupling. This work tied the material-delivery and hose-support design decisions directly to the physical machine.</p>
+<div class="figure-grid fabrication-grid">
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/welded-auger.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/welded-auger.jpg" alt="Fabricated steel auger held in a welding glove, with weld beads at each flight" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Auger Flighting and Shaft</h4>
+                        <p>The steel flighting was welded to the shaft during auger fabrication.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/shaft-keyway-milling.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/shaft-keyway-milling.jpg" alt="Vertical mill cutting a keyway in a steel shaft" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Shaft Keyway Milling</h4>
+                        <p>The milled keyway allows the shaft and drive coupling to transmit torque.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/auger-pipe-weld.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/auger-pipe-weld.jpg" alt="Repaired steel auger pipe with welded joints and inlet flange" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Re-welded Auger Piping</h4>
+                        <p>The existing auger piping was re-welded during the retrofit.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/control-box.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/control-box.jpg" alt="Straight-on view of the wired pump-control enclosure during assembly" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Pump Control Enclosure</h4>
+                        <p>The enclosure integrates the 48 V power supply, motor driver, pressure controller, fuse, and ventilation.</p>
+                    </figcaption>
+                </figure></div>
+        </section>
+<section id="controls">
+            <h2>Electrical and Control System</h2>
+            <p>The central control challenge was maintaining clay pressure at the print head as extrusion demand changed. I designed a separate pressure-control system that could be integrated with the existing motion controller and potentially used with other motion platforms. An Omega PX61 pressure transducer at the end effector measures the supply pressure after material travels through the hose.</p>
+            <p>The original design called for an Arduino Mega to interpret the pressure feedback and command motor speed. During integration the design was simplified using the CN32PT-305 process controller's built-in mechanical relay to switch the BLD-550S drive enable signal. The result is closed-loop ON/OFF pressure regulation around a nominal 25 psi setpoint.</p>
+            <p>A 10 kΩ potentiometer provides independent motor-speed adjustment, and the mode selector provides a fixed 5 V reference for priming. The controller calls for more clay as the downstream pressure falls, then stops the primary pump at its switching threshold. This architecture removes the extra microcontroller and allows the operator to match pump speed to deposition demand.</p>
+
+                <figure class="figure-card wide diagram">
+                    <a class="zoomable" href="clay-printer/pressure-control.png" aria-haspopup="dialog">
+                        <img src="clay-printer/pressure-control.png" alt="Dark-background block diagram of the AC and 48 V motor drive, CN32 pressure feedback, emergency stop, and independent speed selector" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Pressure Control and Motor Drive</h4>
+                        <p>Power, feedback, speed selection, and enable signals in the final control architecture.</p>
+                    </figcaption>
+                </figure>            <p>The enclosure integrates a 48 V supply, 25 A DC fuse, emergency-stop enable circuit, and two filtered cooling fans. The documented pump emergency stop interrupted the motor within 0.5 seconds during functional testing.</p>
+
+                <figure class="figure-card wide">
+                    <a class="zoomable" href="clay-printer/electrical-schematic.png" aria-haspopup="dialog">
+                        <img src="clay-printer/electrical-schematic.png" alt="Final report electrical schematic of the brushless DC drive and pressure-control circuit" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Electrical Wiring Schematic</h4>
+                        <p>EasyEDA drawing of the primary drive circuit, pressure feedback, motor speed selector, fuse, fans, indicator, and E-stop path. <a class='download-link' href='clay-printer/electrical-schematic.pdf'>View the revised schematic PDF.</a></p>
+                    </figcaption>
+                </figure>
+        </section>
+<section id="mechanical">
+            <h2>Mechanical Design and Fabrication</h2>
+            <p>Our team replaced the original stepper-driven pump with a 48 V, 660 W brushless DC motor and 50:1 planetary gearbox. The motor's rated 2.1 N·m at 3,000 RPM translates into a theoretical gearbox output of 105 N·m at 60 RPM before losses. The drivetrain uses an off-the-shelf L110 jaw coupling and custom aluminum adapter box to interface with the existing 5/8 in auger shaft.</p>
+<div class="figure-grid ">
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/primary-auger.png" aria-haspopup="dialog">
+                        <img src="clay-printer/primary-auger.png" alt="Isometric CAD of the primary auger and drive" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Primary Auger Assembly</h4>
+                        <p>The primary auger pushes prepared clay toward the transport hose.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/motor-gearbox.png" aria-haspopup="dialog">
+                        <img src="clay-printer/motor-gearbox.png" alt="CAD close-up of motor, gearbox, adapter box and shaft coupling" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Motor and Gearbox Mount</h4>
+                        <p>The motor and gearbox are joined to the existing auger using an L110 coupling and an adapter box.</p>
+                    </figcaption>
+                </figure></div>            <p>Early analysis examined whether extending the auger barrel would increase pressure. A simplified torque model predicted about 3.7 N·m of additional torque per inch of barrel length, creating a trade-off with rotational speed. The team retained the 24 in barrel and pursued other ways to improve flow. Changing the motor alone could not solve the restriction at the clay inlet. We compared multiple inlet shapes and found that shortening the taper from 3.5 in to 0.1 in increased measured infeed flow from 8.00 to 89.94 g/s. This showed how strongly geometry affects the flow of clay. The final modular design transitions from a circular pugger outlet to a broad rectangular opening above the auger.</p>
+
+                <figure class="figure-card wide">
+                    <a class="zoomable" href="clay-printer/torque-analysis.png" aria-haspopup="dialog">
+                        <img src="clay-printer/torque-analysis.png" alt="Graph of predicted torque as a function of barrel length" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Auger Torque Analysis</h4>
+                        <p>A simplified model in the final report helped us evaluate the trade-off between auger barrel length and required drive torque.</p>
+                    </figcaption>
+                </figure><div class="figure-grid ">
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/infeed-test-geometry.png" aria-haspopup="dialog">
+                        <img src="clay-printer/infeed-test-geometry.png" alt="Three CAD models of alternative infeed shapes" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Infeed Geometry Trials</h4>
+                        <p>Several tapered and conical transitions were fabricated and compared in mass-flow tests.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/revised-infeed.png" aria-haspopup="dialog">
+                        <img src="clay-printer/revised-infeed.png" alt="Section view of the rectangular infeed passage" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Revised Rectangular Infeed</h4>
+                        <p>The revised opening reduces restriction at the auger by expanding the passage in one direction.</p>
+                    </figcaption>
+                </figure></div>
+                <figure class="figure-card wide graph">
+                    <a class="zoomable" href="clay-printer/infeed-flow-tests.png" aria-haspopup="dialog">
+                        <img src="clay-printer/infeed-flow-tests.png" alt="Horizontal bar chart of eight measured clay mass flow results. Unrestricted pugger outlet 223.16; tapered 0.1 inch 89.94; tapered with offset 0.8 inch 18.80; tapered 1.5 inch 13.54; tapered 3.5 inch 8.00; conical 45 degrees 56.28; conical 60 degrees 62.48; conical 70 degrees 86.55 grams per second." loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Infeed Geometry Flow Tests</h4>
+                        <p>Measured infeed flow varied with the length and geometry of the transition. The unrestricted pugger outlet serves as a reference, and the 0.1 in taper achieved the highest measured flow among the tested infeed geometries. Data from the final design report, Table 3.</p>
+                    </figcaption>
+                </figure>            <p>To make the printer easier to use in the studio, we replaced the building-mounted hose rig with a printer-mounted pulley and guided 10 lb steel counterweight. The counterweight supports the clay-filled hose without adding transport length. An air-purge interface also helps recover the hose after printing.</p>
+<div class="figure-grid ">
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/hose-support.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/hose-support.jpg" alt="Guided counterweight on the vertical printer frame" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Printer-Mounted Hose Support</h4>
+                        <p>The redesigned hose suspension travels with the printer and removes the need for ceiling rigging.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/end-effector.png" aria-haspopup="dialog">
+                        <img src="clay-printer/end-effector.png" alt="Cutaway CAD of the secondary extrusion auger" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Secondary Auger End Effector</h4>
+                        <p>Local extrusion takes place at the nozzle, with the upstream pump supplying clay on demand.</p>
+                    </figcaption>
+                </figure></div>
+        </section>
+<section id="testing">
+            <h2>Testing and Results</h2>
+            <p>The final system was evaluated through subsystem flow tests, pressure observations, motor and gantry tests, and integrated ceramic prints. Moving from the original stepper drive to the BLDC drive increased unrestricted primary auger mass flow by 84.2%.</p>
+
+                <figure class="figure-card wide graph">
+                    <a class="zoomable" href="clay-printer/pump-flow-comparison.png" aria-haspopup="dialog">
+                        <img src="clay-printer/pump-flow-comparison.png" alt="Horizontal bar chart showing 16.5 grams per second for the original stepper drive and 30.4 grams per second for the upgraded BLDC drive, an 84.2 percent increase." loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Measured Flow Improvement</h4>
+                        <p>Both mass-flow measurements were taken at the primary auger outlet without the transport hose attached. Data from the final design report, Table 4.</p>
+                    </figcaption>
+                </figure>
+            <div class="table-wrap">
+                <table class="results">
+                    <thead><tr><th scope="col">Test</th><th scope="col">Result</th></tr></thead>
+                    <tbody>
+                        <tr><td>Unrestricted primary auger flow</td><td><span class="value">16.5 → 30.4 g/s</span> (+84.2%)</td></tr>
+                        <tr><td>Nominal end-effector pressure</td><td><span class="value">25 psi</span></td></tr>
+                        <tr><td>Peak observed end-effector pressure</td><td><span class="value">40 psi</span></td></tr>
+                        <tr><td>Integrated printing</td><td><span class="value">Up to 45 min</span> with no documented clogs or motor stalls</td></tr>
+                        <tr><td>X/Y homing</td><td><span class="value">10 successful cycles</span> without missed limit-switch triggers</td></tr>
+                        <tr><td>Project requirements</td><td><span class="value">9 of 11 met</span> and 2 partially met</td></tr>
+                        <tr><td>Total project expenditure</td><td><span class="value">$1,608.12</span> of the $2,500 approved budget</td></tr>
+                    </tbody>
+                </table>
+            </div>
+                        <p>These results describe the tested operating conditions. The mass flow comparison was measured directly at the primary auger outlet. During printing, hose losses, nozzle geometry, and clay composition also affect the deposited flow. Pressure stability and long-term performance remain areas for further characterization.</p>
+<div class="figure-grid ">
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/letter-printing.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/letter-printing.jpg" alt="Clay letter A under the pink end effector" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>Printing the Letter A</h4>
+                        <p>One of the ceramic geometries produced during final integrated validation.</p>
+                    </figcaption>
+                </figure>
+                <figure class="figure-card large">
+                    <a class="zoomable" href="clay-printer/letter-on-display.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/letter-on-display.jpg" alt="Finished clay letter A displayed indoors" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>The Finished Letter A</h4>
+                        <p>The print illustrates the layered surface and geometric freedom of clay deposition.</p>
+                    </figcaption>
+                </figure></div>
+        </section>
+<section id="timelapse">
+            <h2>Start/Stop Extrusion</h2>
+            <p>One of the most important features of the upgraded system is controlled local deposition. The secondary auger is driven by the Duet 3 6XD and can stop extruding during travel moves, while the upstream pump responds to the resulting pressure change. Z-hop helps separate the deposited bead from material still at the nozzle so printing can resume at a new location.</p>
+            <p>The timelapse below shows the printer building the letter A. The nozzle alternates between the two legs before joining them into a single structure, demonstrating the start/stop capability that makes more complex clay toolpaths possible.</p>
+
+            <figure class="figure-card video-card">
+                <video controls playsinline preload="metadata" poster="clay-printer/timelapse-poster.jpg" aria-label="Timelapse of the letter A showing start and stop clay extrusion">
+                    <source src="clay-printer/start-stop-timelapse.mp4" type="video/mp4">
+                    Your browser cannot play this video. <a href="clay-printer/start-stop-timelapse.mp4">Download the timelapse.</a>
+                </video>
+                <figcaption class="caption">
+                    <h4>Start/Stop Printing Timelapse</h4>
+                    <p>28-second timelapse of the letter A being printed, from its separate legs to the completed geometry.</p>
+                </figcaption>
+            </figure>
+
+        </section>
+<section id="conclusion">
+            <h2>Conclusion</h2>
+            <p>This project was an opportunity to combine electrical controls, fabrication, mechanical design, and testing on a working large-format ceramic printer. The final retrofit improved clay delivery, enabled pressure feedback independent of gantry control, and demonstrated both continuous printing and controlled start/stop deposition.</p>
+            <p>Working with a material as sensitive to moisture and geometry as clay reinforced the importance of testing subsystem changes under realistic conditions. We also learned the value of simplifying a control system when existing hardware can meet its functional requirements. The next improvements identified in our report include pressure logging, extrusion calibration, improved guarding, and a Z-axis reference that accommodates the extension arm.</p>
+            <p>For further detail on setup, printer operation, maintenance, and troubleshooting, see our team's independent owner’s manual.</p>
+            <a class="manual-link" href="clay-printer/clay-printer-owners-manual.pdf" target="_blank" rel="noopener">Clay 3D Printer Owner’s Manual (PDF) · Written by Roger Perkins</a>
+
+        </section>
+<section id="thanks">
+            <h2>Acknowledgments</h2>
+            <p>Thank you to my senior design teammates Daniel Yanez, Roger Perkins, and Everett Serke for their time, creativity, and hard work throughout this project. It was a rewarding experience to work together to bring the printer from design through fabrication and final testing.</p>
+            <p>A special thank you to our sponsor, Del Harrow, and the CSU Department of Art and Art History for giving us the opportunity to work on this machine and for their support throughout the project. Thank you also to our faculty advisors Nelson Isaacson and Adam Shatila, graduate teaching assistants Amel Ksaibati and Clement Brousse, and Professor Brian Johns for their guidance and help. I also appreciate everyone in the studio, machine shop, and Idea 2 Product lab who contributed their time and expertise.</p>
+
+                <figure class="figure-card wide">
+                    <a class="zoomable" href="clay-printer/team.jpg" aria-haspopup="dialog">
+                        <img src="clay-printer/team.jpg" alt="Senior design team with their sponsor and ceramic prints" loading="lazy">
+                    </a>
+                    <figcaption class="caption">
+                        <h4>The Pump Team</h4>
+                        <p>A group photo celebrating the completed senior design project in the ceramics studio.</p>
+                    </figcaption>
+                </figure>
+        </section>
+    </main>
+    <footer><p>Thank you for reading.</p></footer>
+    <dialog class="lightbox" id="lightbox" aria-label="Enlarged clay printer image">
+        <div class="lightbox-actions">
+            <button type="button" id="lightboxZoom" aria-pressed="false">100%</button>
+            <button type="button" id="lightboxClose" autofocus>Close</button>
+        </div>
+        <div class="lightbox-view" id="lightboxView" tabindex="0" role="region" aria-label="Image viewport">
+            <img id="lightboxImage" alt="">
+        </div>
+    </dialog>
+
+    <script>
+        const masthead = document.querySelector('.sticky-header');
+        function updateHeaderHeight() {
+            document.documentElement.style.setProperty('--header-height', masthead.offsetHeight + 'px');
+        }
+        updateHeaderHeight();
+        new ResizeObserver(updateHeaderHeight).observe(masthead);
+
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImage = document.getElementById('lightboxImage');
+        const lightboxView = document.getElementById('lightboxView');
+        const lightboxZoom = document.getElementById('lightboxZoom');
+        const lightboxClose = document.getElementById('lightboxClose');
+
+        document.querySelectorAll('.zoomable').forEach(link => {
+            link.addEventListener('click', event => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                lightboxImage.src = link.href;
+                lightboxImage.alt = link.querySelector('img').alt;
+                lightboxView.classList.remove('actual-size');
+                lightboxZoom.setAttribute('aria-pressed', 'false');
+                lightbox.showModal();
+            });
+        });
+
+        lightboxZoom.addEventListener('click', () => {
+            const actualSize = lightboxView.classList.toggle('actual-size');
+            lightboxZoom.setAttribute('aria-pressed', String(actualSize));
+        });
+
+        lightboxClose.addEventListener('click', () => lightbox.close());
+        lightbox.addEventListener('click', event => {
+            if (event.target === lightbox || event.target === lightboxView) {
+                lightbox.close();
+            }
+        });
+    </script>
+
+    <a class="back-to-home" href="https://natlra.github.io/">Back to Home</a>
+</body>
+</html>
