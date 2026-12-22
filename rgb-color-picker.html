@@ -100,7 +100,10 @@
             padding: clamp(12px, 2vw, 20px);
         }
         .surface-image {
+            position: relative;
             width: 100%;
+            flex: 0 0 auto;
+            aspect-ratio: 1;
             margin: auto;
             border-radius: 6px;
             overflow: hidden;
@@ -114,6 +117,31 @@
             height: auto;
             filter: grayscale(1) brightness(1.85);
             mix-blend-mode: multiply;
+        }
+        .surface-image.is-interactive {
+            background-color: #151515;
+            background-color: color-mix(in srgb, var(--surface-color, #59ff90) 7%, #101010);
+        }
+        #surface-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+            cursor: grab;
+        }
+        #surface-canvas.dragging { cursor: grabbing; }
+        #surface-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+        .surface-controls { display: grid; gap: 10px; }
+        .surface-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .surface-help { margin: 0; color: var(--muted); font-size: .83rem; line-height: 1.4; }
+        #surface-reset { flex: none; min-height: 36px; white-space: nowrap; }
+        .surface-angles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+        .surface-angles .color-field { gap: 4px; font-size: .85rem; }
+        .surface-angles input[type=range] { min-height: 28px; }
+        @media (pointer: coarse) {
+            #surface-reset, .surface-angles input[type=range] { min-height: 44px; }
         }
         .surface-preview figcaption {
             color: var(--muted);
@@ -131,7 +159,8 @@
             .picker-workspace { grid-template-columns: minmax(0, 1fr); }
         }
     </style>
-    <script src="rgb-color-picker.js?v=4" defer></script>
+    <script src="rgb-implicit-surface.js?v=1" defer></script>
+    <script src="rgb-color-picker.js?v=5" defer></script>
 </head>
 <body>
     <header class="top">
@@ -187,10 +216,28 @@
         </section>
         <figure class="panel surface-preview">
             <div class="surface-image" id="surface-image">
-                <img src="rgb-implicit-surface.png" width="1100" height="1100" alt="Shaded three-dimensional cubic surface">
+                <canvas id="surface-canvas" width="600" height="600" tabindex="0" aria-label="Rotatable three-dimensional cubic surface" aria-describedby="surface-hint" hidden></canvas>
+                <img id="surface-fallback" src="rgb-implicit-surface.png" width="1100" height="1100" alt="Shaded three-dimensional cubic surface">
             </div>
+            <div id="surface-controls" class="surface-controls" hidden>
+                <div class="surface-toolbar">
+                    <p id="surface-hint" class="surface-help">Drag to rotate the model, or use the angle sliders.</p>
+                    <button id="surface-reset" type="button">Reset view</button>
+                </div>
+                <div class="surface-angles">
+                    <div class="color-field">
+                        <label for="surface-yaw">Rotation <span id="surface-yaw-value" aria-hidden="true">35°</span></label>
+                        <input id="surface-yaw" type="range" min="-180" max="180" value="35">
+                    </div>
+                    <div class="color-field">
+                        <label for="surface-pitch">Tilt <span id="surface-pitch-value" aria-hidden="true">25°</span></label>
+                        <input id="surface-pitch" type="range" min="-90" max="90" value="25">
+                    </div>
+                </div>
+            </div>
+            <p id="surface-unavailable" class="surface-help" role="status" hidden>Static preview (3D rendering unavailable).</p>
             <figcaption>Background visual generated from the implicit equation
-                <span role="math" aria-label="x cubed plus y cubed plus z cubed equals x plus y plus z"><var>x</var><sup>3</sup> + <var>y</var><sup>3</sup> + <var>z</var><sup>3</sup> = <var>x</var> + <var>y</var> + <var>z</var></span>.
+                <span role="math" aria-label="x cubed plus y cubed plus z cubed equals x plus y plus z"><var>x</var><sup>3</sup> + <var>y</var><sup>3</sup> + <var>z</var><sup>3</sup> = <var>x</var> + <var>y</var> + <var>z</var></span>. The surface is clipped to a sphere.
             </figcaption>
         </figure>
     </main>

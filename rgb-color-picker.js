@@ -9,6 +9,7 @@ const shadeValue = document.getElementById("shade-value");
 const rgbCode = document.getElementById("rgb-code");
 const hexCode = document.getElementById("hex-code");
 const copyStatus = document.getElementById("copy-status");
+let surfaceViewer = null;
 
 function rgbChannels(angle, saturation, value) {
     const chroma = value * saturation;
@@ -38,6 +39,7 @@ function renderColor() {
     const rgb = rgbColor(selected);
     swatch.style.backgroundColor = rgb;
     surfaceImage.style.setProperty("--surface-color", rgb);
+    surfaceViewer?.setColor(selected);
     shade.style.setProperty("--bright-color", rgbColor(rgbChannels(angle, radius, 1)));
     shadeValue.textContent = shade.value + "%";
     rgbCode.value = rgb;
@@ -87,4 +89,10 @@ async function copyColor(code, format) {
 document.getElementById("copy-rgb").addEventListener("click", () => copyColor(rgbCode, "RGB"));
 document.getElementById("copy-hex").addEventListener("click", () => copyColor(hexCode, "HEX"));
 
+try {
+    if (typeof createCubicSurfaceViewer === "function") surfaceViewer = createCubicSurfaceViewer();
+} catch (error) {
+    console.warn("Cubic surface preview:", error);
+    document.getElementById("surface-unavailable").hidden = false;
+}
 renderColor();
