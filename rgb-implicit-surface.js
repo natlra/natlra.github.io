@@ -82,16 +82,11 @@ function createCubicSurfaceViewer() {
     const canvas = document.getElementById("surface-canvas");
     const fallback = document.getElementById("surface-fallback");
     const frame = document.getElementById("surface-image");
-    const controls = document.getElementById("surface-controls");
+    const hint = document.getElementById("surface-hint");
     const unavailable = document.getElementById("surface-unavailable");
-    const yawInput = document.getElementById("surface-yaw");
-    const pitchInput = document.getElementById("surface-pitch");
-    const yawValue = document.getElementById("surface-yaw-value");
-    const pitchValue = document.getElementById("surface-pitch-value");
-    const reset = document.getElementById("surface-reset");
     const radius = 1.65;
-    const initialYaw = Number(yawInput.defaultValue);
-    const initialPitch = Number(pitchInput.defaultValue);
+    const initialYaw = 35;
+    const initialPitch = 25;
     let yaw = initialYaw;
     let pitch = initialPitch;
     let color = [0.35, 1, 0.56];
@@ -104,7 +99,7 @@ function createCubicSurfaceViewer() {
         frame.classList.toggle("is-interactive", available);
         canvas.hidden = !available;
         fallback.hidden = available;
-        controls.hidden = !available;
+        hint.hidden = !available;
         unavailable.hidden = available;
     }
 
@@ -235,10 +230,6 @@ function createCubicSurfaceViewer() {
     function setAngles(nextYaw, nextPitch) {
         yaw = nextYaw > 180 || nextYaw < -180 ? ((nextYaw + 180) % 360 + 360) % 360 - 180 : nextYaw;
         pitch = Math.max(-90, Math.min(90, nextPitch));
-        yawInput.value = Math.round(yaw);
-        pitchInput.value = Math.round(pitch);
-        yawValue.textContent = yawInput.value + "°";
-        pitchValue.textContent = pitchInput.value + "°";
         requestDraw();
     }
 
@@ -288,9 +279,6 @@ function createCubicSurfaceViewer() {
             setAngles(yaw + dyaw, pitch + dpitch);
         }
     });
-    yawInput.addEventListener("input", () => setAngles(yawInput.valueAsNumber, pitch));
-    pitchInput.addEventListener("input", () => setAngles(yaw, pitchInput.valueAsNumber));
-    reset.addEventListener("click", resetAngles);
     canvas.addEventListener("webglcontextlost", event => {
         event.preventDefault();
         setAvailable(false);
