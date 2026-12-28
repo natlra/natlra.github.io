@@ -29,6 +29,8 @@ body {
     line-height: 1.5;
 }
 
+.tunnel-study-link { display: inline-block; margin-top: 8px; font-size: .9rem; }
+
 .tunnel-workspace {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(250px, 286px);
@@ -225,7 +227,6 @@ body {
 
 .tunnel-rotation {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
     min-width: 0;
     margin: 12px 0 8px;
@@ -234,8 +235,18 @@ body {
 }
 
 .tunnel-rotation legend { margin-bottom: 4px; padding: 0; }
-.tunnel-rotation label { display: grid; gap: 3px; color: var(--muted); font-size: .83rem; }
-.tunnel-rotation input { min-width: 0; }
+
+.tunnel-axis {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr) 4.15rem;
+    align-items: center;
+    gap: 6px;
+}
+
+.tunnel-axis label { color: var(--muted); font-size: .88rem; }
+.tunnel-axis input { min-width: 0; margin: 0; }
+.tunnel-axis input[type="range"] { width: 100%; min-height: 32px; cursor: pointer; }
+.tunnel-axis input[type="number"] { padding-inline: 6px; }
 
 .tunnel-file-status {
     margin: 9px 0;
@@ -301,8 +312,55 @@ body {
     line-height: 1.5;
 }
 
+.spar-study {
+    margin-top: clamp(26px, 4vw, 54px);
+    scroll-margin-top: 16px;
+}
+
+.spar-study-heading { max-width: 760px; margin-bottom: 14px; }
+.spar-study-heading h2 { margin: 0 0 6px; font-size: clamp(1.55rem, 2.6vw, 2.15rem); }
+.spar-study-heading p { margin: 0; color: var(--muted); line-height: 1.5; }
+
+.spar-study-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(250px, .42fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.spar-panel { padding: clamp(12px, 1.6vw, 19px); }
+.spar-panel h3 { margin: 0 0 12px; font-size: 1.12rem; }
+
+.spar-station {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+}
+
+.spar-station input { grid-column: 1 / -1; width: 100%; min-height: 24px; margin: 0 0 6px; cursor: pointer; }
+
+.spar-charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.spar-charts figure { min-width: 0; margin: 0; padding: 8px; border: 1px solid #444; border-radius: 5px; background: #151515; }
+.spar-charts figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-size: .88rem; }
+.spar-charts output, .spar-station output { font-variant-numeric: tabular-nums; font-weight: 600; }
+.spar-charts canvas { display: block; width: 100%; height: 157px; margin-top: 5px; }
+
+.spar-factor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; margin: 0; }
+.spar-factor strong { font-size: 1.72rem; font-variant-numeric: tabular-nums; }
+.spar-specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin: 13px 0 0; }
+.spar-specs div { min-width: 0; padding-top: 7px; border-top: 1px solid #3d3d3d; }
+.spar-specs dt { color: var(--muted); font-size: .82rem; }
+.spar-specs dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 760px) {
     .tunnel-workspace { grid-template-columns: minmax(0, 1fr); }
+    .spar-study-grid { grid-template-columns: minmax(0, 1fr); }
     .tunnel-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tunnel-panel[hidden] + .tunnel-panel { grid-column: 1 / -1; }
     .tunnel-panel + .tunnel-panel { border-top: 0; border-left: 1px solid #3a3a3a; }
@@ -311,6 +369,7 @@ body {
 
 @media (max-width: 475px) {
     .tunnel-options { grid-template-columns: minmax(0, 1fr); }
+    .spar-charts { grid-template-columns: minmax(0, 1fr); }
     .tunnel-panel + .tunnel-panel { border-top: 1px solid #3a3a3a; border-left: 0; }
     .tunnel-toolbar { padding: 7px; }
     .tunnel-modes button, .tunnel-toolbar > button { padding-inline: 7px; }
@@ -326,5 +385,5 @@ body {
 @media (pointer: coarse) {
     .tunnel-pointer-help { display: none; }
     .tunnel-touch-help { display: inline; }
-    .tunnel-page button, .tunnel-slider input { min-height: 44px; }
+    .tunnel-page button, .tunnel-slider input, .spar-station input, .tunnel-axis input[type="range"], .tunnel-axis input[type="number"] { min-height: 44px; }
 }

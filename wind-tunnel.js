@@ -1,6 +1,7 @@
-import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js?v=2';
+import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js?v=3';
 import { STREAMLINES, modelRotation } from './wind-tunnel-flow.js?v=2';
 import { WindTunnelView } from './wind-tunnel-view.js?v=2';
+import { mountSparStudy } from './wing-spar-study.js';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -11,6 +12,7 @@ const speedInput = byId('wind-speed');
 const viscosityInput = byId('viscosity');
 const countInput = byId('streamline-count');
 const rotationInputs = ['rotation-x', 'rotation-y', 'rotation-z'].map(byId);
+const rotationSliders = ['rotation-x-slider', 'rotation-y-slider', 'rotation-z-slider'].map(byId);
 const pauseButton = byId('pause-flow');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const number = new Intl.NumberFormat();
@@ -84,7 +86,7 @@ function startView() {
         message.hidden = false;
         message.textContent = 'Enable WebGL in your browser to view the 3D model.';
     }
-    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, viscosityInput, countInput, ...rotationInputs]) control.disabled = !view;
+    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, viscosityInput, countInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
     canvas.tabIndex = view ? 0 : -1;
     updateState();
     scheduleDraw();
@@ -175,15 +177,23 @@ function resetView() {
     scheduleDraw();
 }
 
-function resetRotation() {
-    angles.fill(0);
-    for (const input of rotationInputs) input.value = '0';
+function syncRotation(axis, preserveNumber = false) {
+    const value = String(angles[axis]);
+    if (!preserveNumber) rotationInputs[axis].value = value;
+    rotationSliders[axis].value = value;
+    rotationSliders[axis].setAttribute('aria-valuetext', `${value} degrees`);
+}
+
+function resetRotation(yaw = 0) {
+    angles[0] = angles[1] = 0;
+    angles[2] = yaw;
+    for (const [axis] of rotationInputs.entries()) syncRotation(axis);
     rotation = modelRotation(...angles);
 }
 
 function setMesh(next, sample) {
     mesh = next;
-    resetRotation();
+    resetRotation(sample ? 32 : 0);
     byId('model-name').textContent = mesh.name;
     byId('model-details').textContent = `${mesh.format} · ${number.format(mesh.triangles)} triangles`;
     byId('load-sample').hidden = sample;
@@ -327,14 +337,18 @@ byId('load-sample').addEventListener('click', () => {
     setMesh(sampleMesh(), true);
 });
 for (const [axis, input] of rotationInputs.entries()) {
-    input.addEventListener('input', () => {
-        const value = input.valueAsNumber;
-        if (!Number.isFinite(value) || input.validity.rangeOverflow || input.validity.rangeUnderflow || angles[axis] === value) return;
+    const slider = rotationSliders[axis];
+    function setAngle(control) {
+        const value = control.valueAsNumber;
+        if (!Number.isFinite(value) || control.validity.rangeOverflow || control.validity.rangeUnderflow || angles[axis] === value) return;
         angles[axis] = value;
+        syncRotation(axis, control === input);
         rotation = modelRotation(...angles);
         requestFlow(true);
-    });
-    input.addEventListener('change', () => { input.value = String(angles[axis]); });
+    }
+    input.addEventListener('input', () => setAngle(input));
+    slider.addEventListener('input', () => setAngle(slider));
+    input.addEventListener('change', () => syncRotation(axis));
 }
 byId('reset-rotation').addEventListener('click', () => {
     resetRotation();
@@ -372,3 +386,4 @@ countInput.value = String(STREAMLINES.initial);
 syncSliders();
 startView();
 setMesh(mesh, true);
+mountSparStudy(byId('spar-study'));

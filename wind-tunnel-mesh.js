@@ -1,3 +1,5 @@
+import { sparSamplePositions } from './wing-spar-study.js';
+
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_MODEL_BYTES = 96 * 1024 * 1024;
 const MAX_TRIANGLES = 1_000_000;
@@ -408,28 +410,6 @@ export async function loadMesh(file) {
 }
 
 export function sampleMesh() {
-    const profile = [
-        // x, vertical radius, width radius, center height
-        [-1.35, 0, 0, .03], [-1.33, .20, .25, .03], [-1.28, .38, .42, .03],
-        [-1.19, .55, .60, .04], [-1.03, .69, .75, .04], [-.83, .78, .84, .045],
-        [-.58, .82, .89, .06], [-.30, .83, .91, .07], [-.02, .80, .90, .075],
-        [.27, .72, .85, .08], [.53, .61, .77, .09], [.78, .48, .65, .10],
-        [1.00, .38, .54, .11], [1.17, .31, .45, .12], [1.31, .26, .38, .13],
-        [1.39, .22, .33, .135], [1.40, .17, .28, .135], [1.40, 0, 0, .135]
-    ];
-    const sides = 48;
-    const vertex = ([x, ry, rz, y], i) => {
-        const a = (i % sides) / sides * Math.PI * 2;
-        return [x, y + ry * Math.cos(a), rz * Math.sin(a)];
-    };
-    const raw = [];
-    for (let ring = 1; ring < profile.length; ring++) {
-        for (let side = 0; side < sides; side++) {
-            const a = vertex(profile[ring - 1], side), b = vertex(profile[ring - 1], side + 1);
-            const c = vertex(profile[ring], side), d = vertex(profile[ring], side + 1);
-            if (ring > 1) raw.push(...a, ...b, ...c);
-            if (ring < profile.length - 1) raw.push(...b, ...d, ...c);
-        }
-    }
-    return { ...normalizeMesh(raw, false), name: 'Sample body', format: 'Built-in model' };
+    const mesh = normalizeMesh(sparSamplePositions(), false);
+    return { ...mesh, name: 'C-130 wing spar', format: 'Built-in C-channel sample' };
 }

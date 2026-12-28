@@ -33,8 +33,9 @@ for (const nav of document.querySelectorAll('[data-simulation]')) {
             trigger.focus();
         }
     });
-    nav.addEventListener('focusout', event => {
-        if (!nav.contains(event.relatedTarget)) details.open = false;
+    // A Safari tap can move focus to the page before it activates a link.
+    document.addEventListener('focusin', event => {
+        if (!nav.contains(event.target)) details.open = false;
     });
     document.addEventListener('pointerdown', event => {
         if (!nav.contains(event.target)) details.open = false;
