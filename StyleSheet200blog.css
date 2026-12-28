@@ -107,6 +107,7 @@ p {
 
 /* Main content section */
 #featured-posts {
+    --preview-hover-scale: 1.1;
     position: relative;
     background-color: rgba(0, 0, 0, 0.7);
     padding: 3em 1em;
@@ -119,7 +120,7 @@ p {
 /* Content Box Styling */
 .content-box {
     background: #444;
-    padding: 20px;
+    padding: 16px 20px 20px;
     margin: 20px 0;
     border-radius: 10px;
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5);
@@ -128,7 +129,7 @@ p {
 }
 
 .content-box h2 {
-    margin-bottom: 15px;
+    margin-bottom: var(--preview-spacing, 15px);
     font-size: 1.8em;
 }
 
@@ -153,13 +154,19 @@ p {
     max-height: 100vh;
     border-radius: 8px;
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-    margin-bottom: 15px;
+    margin-bottom: var(--preview-spacing, 15px);
     transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
-.content-image:hover {
-    transform: scale(1.1);
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.7);
+@media (any-hover: hover) {
+    .content-box {
+        --preview-spacing: max(15px, calc(var(--preview-overhang, 5vh) + 12px));
+    }
+
+    .content-image:hover {
+        transform: scale(var(--preview-hover-scale));
+        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.7);
+    }
 }
 
 /* Read more link styling */

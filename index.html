@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nathan Abecassis</title>
     <link rel="stylesheet" href="portfolio-base.css">
-    <link rel="stylesheet" href="StyleSheet200blog.css?v=5">
+    <link rel="stylesheet" href="StyleSheet200blog.css?v=6">
 </head>
 <body>
 
@@ -131,6 +131,16 @@
     }
     updateHeaderHeight();
     new ResizeObserver(updateHeaderHeight).observe(masthead);
+
+    const featuredPosts = document.getElementById('featured-posts');
+    const hoverScale = Number(getComputedStyle(featuredPosts).getPropertyValue('--preview-hover-scale'));
+    const previewObserver = new ResizeObserver(entries => {
+        for (const { target, contentRect } of entries) {
+            const overhang = Math.ceil(contentRect.height * (hoverScale - 1) / 2);
+            target.closest('.content-box').style.setProperty('--preview-overhang', `${overhang}px`);
+        }
+    });
+    featuredPosts.querySelectorAll('.content-image').forEach(image => previewObserver.observe(image));
 </script>
 
 </body>
