@@ -1,4 +1,4 @@
-import { sparSamplePositions } from './wing-spar-study.js';
+import { sparSamplePositions } from './wing-spar-study.js?v=2';
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_MODEL_BYTES = 96 * 1024 * 1024;
@@ -411,5 +411,5 @@ export async function loadMesh(file) {
 
 export function sampleMesh() {
     const mesh = normalizeMesh(sparSamplePositions(), false);
-    return { ...mesh, name: 'C-130 wing spar', format: 'Built-in C-channel sample' };
+    return { ...mesh, name: 'Tapered wing spar', format: 'Illustrative I-section' };
 }

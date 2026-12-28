@@ -41,23 +41,26 @@ export function calculateSparStudy() {
 }
 
 export function sparSamplePositions() {
-    const { height, capWidth, webThickness, capThickness } = section;
-    // A shortened display segment with Spar 7's root section and an illustrative taper.
-    const stations = [
-        [-1.40, 1, 1, 0, 0],
-        [-1.00, 1, 1, 0, 0],
-        [.45, .84, .94, .08, .015],
-        [1.40, .66, .82, .16, .038]
-    ];
-    const rings = stations.map(([span, widthScale, heightScale, sweep, rise]) => {
-        const width = capWidth * widthScale;
-        const web = webThickness * widthScale;
-        const halfHeight = height * heightScale / 2;
-        const cap = capThickness * heightScale;
+    // Illustrative I-section proportions, independent of the MECH 325 section dimensions.
+    const stations = [[0, .12], [.10, .12]];
+    for (const stiffener of [.22, .39, .56, .72, .86]) {
+        stations.push([stiffener - .013, .12], [stiffener - .007, .66],
+            [stiffener + .007, .66], [stiffener + .013, .12]);
+    }
+    stations.push([1, .12]);
+
+    const rings = stations.map(([span, webFraction]) => {
+        const taper = Math.max(0, (span - .10) / .90);
+        const halfHeight = .41 - .25 * taper;
+        const halfWidth = .20 - .11 * taper;
+        const capThickness = .070 - .031 * taper;
+        const web = halfWidth * webFraction;
+        const inner = halfHeight - capThickness;
         return [
-            [-halfHeight, 0], [-halfHeight, width], [-halfHeight + cap, width], [-halfHeight + cap, web],
-            [halfHeight - cap, web], [halfHeight - cap, width], [halfHeight, width], [halfHeight, 0]
-        ].map(([y, z]) => [span, y + rise, z + sweep]);
+            [-halfHeight, -halfWidth], [-halfHeight, halfWidth], [-inner, halfWidth], [-inner, web],
+            [inner, web], [inner, halfWidth], [halfHeight, halfWidth], [halfHeight, -halfWidth],
+            [inner, -halfWidth], [inner, -web], [-inner, -web], [-inner, -halfWidth]
+        ].map(([y, z]) => [3 * (span - .5), y + .10 * taper, z + .18 * taper]);
     });
 
     const positions = [];
@@ -69,8 +72,12 @@ export function sparSamplePositions() {
         }
     }
     const root = rings[0], tip = rings.at(-1);
-    for (const [a, b, c] of [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 7], [4, 5, 6], [4, 6, 7]]) {
-        positions.push(...root[a], ...root[b], ...root[c], ...tip[a], ...tip[c], ...tip[b]);
+    // Close both ends by triangulating the lower cap, upper cap, and web faces.
+    for (const [first, ...corners] of [[0, 1, 2, 3, 10, 11], [6, 7, 8, 9, 4, 5], [3, 4, 9, 10]]) {
+        for (let i = 1; i < corners.length; i++) {
+            const b = corners[i - 1], c = corners[i];
+            positions.push(...root[first], ...root[b], ...root[c], ...tip[first], ...tip[c], ...tip[b]);
+        }
     }
     return positions;
 }

@@ -1,7 +1,7 @@
-import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js?v=3';
+import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js?v=4';
 import { STREAMLINES, modelRotation } from './wind-tunnel-flow.js?v=2';
 import { WindTunnelView } from './wind-tunnel-view.js?v=2';
-import { mountSparStudy } from './wing-spar-study.js';
+import { mountSparStudy } from './wing-spar-study.js?v=2';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
