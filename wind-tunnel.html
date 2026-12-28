@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="portfolio-base.css">
     <script src="simulation-navigation.js?v=2" defer></script>
     <link rel="stylesheet" href="toolkit.css?v=4">
-    <link rel="stylesheet" href="wind-tunnel.css?v=3">
-    <script type="module" src="wind-tunnel.js?v=4"></script>
+    <link rel="stylesheet" href="wind-tunnel.css?v=4">
+    <script type="module" src="wind-tunnel.js?v=5"></script>
 </head>
 <body class="simulation-page">
     <main class="tunnel-page">
@@ -19,7 +19,6 @@
             <nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="wind"></nav>
             <h1>3D Model Viewer</h1>
             <p>Open an STL or 3MF and explore airflow around it.</p>
-            <a class="tunnel-study-link" href="#spar-study">See the MECH 325 wing spar study</a>
         </header>
 
         <div class="tunnel-workspace">
@@ -89,8 +88,8 @@
                     </div>
                     <p id="file-status" class="tunnel-file-status" role="status" hidden></p>
                     <div class="tunnel-file" aria-live="polite">
-                        <strong id="model-name">Tapered wing spar</strong>
-                        <span id="model-details">Illustrative I-section</span>
+                        <strong id="model-name">Infiniti G35</strong>
+                        <span id="model-details">Built-in STL sample</span>
                     </div>
                     <fieldset class="tunnel-rotation">
                         <legend>Model rotation (degrees)</legend>
@@ -112,56 +111,13 @@
                     </fieldset>
                     <div class="tunnel-model-actions">
                         <button id="reset-rotation" type="button">Reset rotation</button>
-                        <button id="load-sample" type="button" hidden>Load wing spar</button>
+                        <button id="load-sample" type="button" hidden>Load G35 sample</button>
                     </div>
                     <p class="tunnel-note">Files are opened locally in your browser.</p>
                 </section>
             </aside>
         </div>
         <p class="tunnel-disclosure">Models fit the viewport automatically. Flow and pressure are qualitative estimates.</p>
-        <section id="spar-study" class="spar-study" aria-labelledby="spar-study-title">
-            <header class="spar-study-heading">
-                <h2 id="spar-study-title">C-130 Wing Spar Study</h2>
-                <p>For a Colorado State University MECH 325 team project, we modeled a 16.7 m half-wing as a cantilever under a 2.5 g load case and screened 12 C-channel sections across eight materials. The viewer shows a conventional tapered I-section for comparison.</p>
-            </header>
-            <div class="spar-study-grid">
-                <section class="panel spar-panel" aria-labelledby="spar-load-title">
-                    <h3 id="spar-load-title">Shear and bending along the span</h3>
-                    <div class="spar-station">
-                        <label for="spar-station">Distance from wing root</label>
-                        <output id="spar-station-value" for="spar-station" aria-live="off">0.0 m</output>
-                        <input id="spar-station" type="range" min="0" max="16.7" step="0.1" value="0" autocomplete="off" aria-valuetext="0 meters from the root">
-                    </div>
-                    <div class="spar-charts">
-                        <figure>
-                            <figcaption>Shear force <output id="spar-shear-value" for="spar-station" aria-live="off">−384.55 kN</output></figcaption>
-                            <canvas id="spar-shear-plot" role="img" aria-label="Shear force in kilonewtons versus span position in meters. The maximum magnitude occurs at the root."></canvas>
-                        </figure>
-                        <figure>
-                            <figcaption>Bending moment <output id="spar-moment-value" for="spar-station" aria-live="off">3.437 MN·m</output></figcaption>
-                            <canvas id="spar-moment-plot" role="img" aria-label="Bending moment in meganewton-meters versus span position in meters. The maximum occurs at the root."></canvas>
-                        </figure>
-                    </div>
-                    <p class="tunnel-note">The plotted MATLAB case uses a uniform net load and three point loads. The root moment was <span id="spar-matlab-root">3.437</span> MN·m in MATLAB and <span id="spar-hand-root">3.502</span> MN·m in the report’s hand calculation.</p>
-                </section>
-                <section class="panel spar-panel spar-selection" aria-labelledby="spar-selection-title">
-                    <h3 id="spar-selection-title">Spar 7 in Ti-6Al-4V</h3>
-                    <p class="spar-factor"><strong id="spar-factor">1.51</strong> bending factor of safety</p>
-                    <p class="tunnel-note">The original section screen used a 3.44 MN·m moment and a 1.50 target. The hand-calculated moment gives a factor of <span id="spar-alt-factor">1.48</span> for the same section.</p>
-                    <dl class="spar-specs">
-                        <div><dt>Section depth</dt><dd>200 mm</dd></div>
-                        <div><dt>Cap width</dt><dd>1.00 m</dd></div>
-                        <div><dt>Web thickness</dt><dd>75 mm</dd></div>
-                        <div><dt>Cap thickness</dt><dd>50 mm</dd></div>
-                        <div><dt>Second moment of area</dt><dd>5.90 × 10<sup>−4</sup> m<sup>4</sup></dd></div>
-                        <div><dt>Yield strength</dt><dd>880 MPa</dd></div>
-                        <div><dt>Bending stress, <i>Mc/I</i></dt><dd><span id="spar-bending-stress">583</span> MPa</dd></div>
-                        <div><dt>Average web shear</dt><dd><span id="spar-web-shear">25.6</span> MPa</dd></div>
-                    </dl>
-                </section>
-            </div>
-            <p class="tunnel-note">Sources are the MECH 325 Project 1 report, MATLAB load and stress analyses, and material selection workbook.</p>
-        </section>
         <noscript><p>Enable JavaScript to open models and run the wind tunnel.</p></noscript>
     </main>
     <footer class="simulation-footer tunnel-footer"><a class="simulation-home" href="index.html">Back to Home</a></footer>

@@ -1,7 +1,6 @@
-import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js?v=4';
+import { loadMesh } from './wind-tunnel-mesh.js?v=5';
 import { STREAMLINES, modelRotation } from './wind-tunnel-flow.js?v=2';
 import { WindTunnelView } from './wind-tunnel-view.js?v=2';
-import { mountSparStudy } from './wing-spar-study.js?v=2';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -21,7 +20,8 @@ const camera = { ...defaultCamera };
 const pointers = new Map();
 const angles = [0, 0, 0];
 
-let mesh = sampleMesh();
+let mesh;
+let sampleMesh;
 let tunnel = true;
 let rotation = modelRotation(...angles);
 let geometryRevision = 0;
@@ -50,7 +50,7 @@ function scheduleDraw() {
 
 function draw(time) {
     frame = 0;
-    if (!view || document.hidden) return;
+    if (!view || !mesh || document.hidden) return;
     const speed = speedInput.valueAsNumber;
     const moving = tunnel && flow && !paused && speed > 0;
     if (moving && lastTime) phase = (phase + Math.min(.05, (time - lastTime) / 1000) * speed * .17) % 2.35;
@@ -60,9 +60,9 @@ function draw(time) {
 }
 
 function updateState() {
-    state.hidden = !tunnel || !view;
-    byId('flow-legend').hidden = !tunnel || !view;
-    byId('pressure-legend').hidden = !tunnel || !view;
+    state.hidden = !tunnel || !view || !mesh;
+    byId('flow-legend').hidden = !tunnel || !view || !mesh;
+    byId('pressure-legend').hidden = !tunnel || !view || !mesh;
     const count = flow?.ranges.length ?? countInput.valueAsNumber;
     byId('stream-count').textContent = `${count} streamlines`;
     let text = '';
@@ -72,13 +72,13 @@ function updateState() {
     else if (paused) text = 'Paused';
     if (state.textContent !== text) state.textContent = text;
     pauseButton.textContent = paused ? 'Resume flow' : 'Pause flow';
-    pauseButton.disabled = !view || !speedInput.valueAsNumber || Boolean(flowError);
+    pauseButton.disabled = !view || !mesh || !speedInput.valueAsNumber || Boolean(flowError);
 }
 
 function startView() {
     try {
         view = new WindTunnelView(canvas);
-        view.setMesh(mesh);
+        if (mesh) view.setMesh(mesh);
         view.setFlow(flow);
         message.hidden = true;
     } catch {
@@ -104,7 +104,7 @@ function requestFlow(clear = false) {
     flowError = '';
     updateState();
     scheduleDraw();
-    if (!tunnel || !view) return;
+    if (!tunnel || !view || !mesh) return;
     pending = {
         id: ++flowId,
         geometryRevision,
@@ -184,16 +184,15 @@ function syncRotation(axis, preserveNumber = false) {
     rotationSliders[axis].setAttribute('aria-valuetext', `${value} degrees`);
 }
 
-function resetRotation(yaw = 0) {
-    angles[0] = angles[1] = 0;
-    angles[2] = yaw;
+function resetRotation() {
+    angles.fill(0);
     for (const [axis] of rotationInputs.entries()) syncRotation(axis);
     rotation = modelRotation(...angles);
 }
 
 function setMesh(next, sample) {
     mesh = next;
-    resetRotation(sample ? 32 : 0);
+    resetRotation();
     byId('model-name').textContent = mesh.name;
     byId('model-details').textContent = `${mesh.format} · ${number.format(mesh.triangles)} triangles`;
     byId('load-sample').hidden = sample;
@@ -208,18 +207,35 @@ function fileStatus(text = '') {
     status.textContent = text;
 }
 
-async function openFile(file) {
-    if (!file) return;
+async function openModel(name, readModel, sample = false) {
     const id = ++loadId;
-    fileStatus(`Opening ${file.name}…`);
+    fileStatus(`Opening ${name}…`);
     try {
-        const next = await loadMesh(file);
+        const next = await readModel();
         if (id !== loadId) return;
-        setMesh(next, false);
+        setMesh(next, sample);
         fileStatus();
     } catch (error) {
-        if (id === loadId) fileStatus(error.message || 'The model could not be opened.');
+        if (id !== loadId) return;
+        if (sample) byId('load-sample').hidden = false;
+        fileStatus(error.message || 'The model could not be opened.');
     }
+}
+
+function openFile(file) {
+    if (file) void openModel(file.name, () => loadMesh(file));
+}
+
+function openSample() {
+    return openModel('Infiniti G35', async () => {
+        if (!sampleMesh) {
+            const response = await fetch(new URL('./infiniti-g35.stl', import.meta.url));
+            if (!response.ok) throw new Error('The Infiniti G35 sample could not be loaded.');
+            const model = await loadMesh(new File([await response.blob()], 'Infiniti G35.stl'));
+            sampleMesh = { ...model, name: 'Infiniti G35', format: 'Built-in STL sample' };
+        }
+        return sampleMesh;
+    }, true);
 }
 
 function setMode(next) {
@@ -331,11 +347,7 @@ for (const type of ['dragover', 'drop']) {
         if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
     });
 }
-byId('load-sample').addEventListener('click', () => {
-    loadId++;
-    fileStatus();
-    setMesh(sampleMesh(), true);
-});
+byId('load-sample').addEventListener('click', openSample);
 for (const [axis, input] of rotationInputs.entries()) {
     const slider = rotationSliders[axis];
     function setAngle(control) {
@@ -385,5 +397,4 @@ countInput.max = String(STREAMLINES.max);
 countInput.value = String(STREAMLINES.initial);
 syncSliders();
 startView();
-setMesh(mesh, true);
-mountSparStudy(byId('spar-study'));
+void openSample();

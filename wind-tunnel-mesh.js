@@ -1,5 +1,3 @@
-import { sparSamplePositions } from './wing-spar-study.js?v=2';
-
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_MODEL_BYTES = 96 * 1024 * 1024;
 const MAX_TRIANGLES = 1_000_000;
@@ -407,9 +405,4 @@ export async function loadMesh(file) {
     const buffer = await file.arrayBuffer();
     const raw = type === 'stl' ? readStl(buffer) : await read3mf(buffer);
     return { ...normalizeMesh(raw, true), name: file.name, format: type.toUpperCase() };
-}
-
-export function sampleMesh() {
-    const mesh = normalizeMesh(sparSamplePositions(), false);
-    return { ...mesh, name: 'Tapered wing spar', format: 'Illustrative I-section' };
 }
