@@ -4,16 +4,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>2048 | Mini-Game</title>
-    <link rel="stylesheet" href="StyleSheet2048.css?v=3">
+    <link rel="stylesheet" href="StyleSheet2048.css?v=4">
 </head>
 <body>
-    <h1>2048</h1>
-    <div class="game-container">
-        <div id="grid-container"></div>
-    </div>
-    <p class="note">Swipe the board or use the arrow keys.<br>Refresh to restart.</p>
-     <button class="back-to-home" onclick="window.location.href='index.html'">Back to Home</button>
+    <main class="game-container">
+        <header class="game-header">
+            <h1>2048</h1>
+            <div class="score-card">
+                <span id="score-label">Score</span>
+                <output id="score" aria-labelledby="score-label">0</output>
+            </div>
+        </header>
 
-    <script src="Script2048.js?v=2"></script>
+        <div id="grid-container" class="game-board" role="group" tabindex="0" aria-label="2048 board" aria-describedby="controls">
+            <div id="board-cells" class="board-cells" aria-hidden="true"></div>
+            <div id="board-tiles" class="board-tiles" aria-hidden="true"></div>
+        </div>
+
+        <footer class="game-footer">
+            <p id="controls">Swipe the board or use the arrow keys.</p>
+            <a class="game-button" href="index.html">Back to Home</a>
+        </footer>
+    </main>
+
+    <dialog class="game-over" id="game-over" aria-labelledby="game-over-title" aria-describedby="game-over-message final-result">
+        <h2 id="game-over-title">Game Over</h2>
+        <p id="game-over-message">No moves left.</p>
+        <p class="final-score" id="final-result">
+            <span>Final score</span>
+            <strong id="final-score">0</strong>
+        </p>
+        <div class="game-over-actions">
+            <button class="game-button game-button-primary" id="retry" type="button" autofocus>Retry</button>
+            <a class="game-button" href="index.html">Back to Home</a>
+        </div>
+    </dialog>
+
+    <script src="Script2048.js?v=3"></script>
 </body>
 </html>
