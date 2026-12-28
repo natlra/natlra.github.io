@@ -1,0 +1,298 @@
+body {
+    background: #111;
+}
+
+.tunnel-page {
+    max-width: 1500px;
+    margin-inline: auto;
+    padding: clamp(16px, 3.3vw, 48px);
+}
+
+.tunnel-heading {
+    margin-bottom: clamp(18px, 2.7vw, 33px);
+}
+
+.tunnel-back {
+    display: inline-block;
+    color: #bbb;
+    font-size: .85rem;
+    text-decoration-color: #777;
+}
+
+.tunnel-back:hover {
+    color: #fff;
+}
+
+.tunnel-heading h1 {
+    margin: 12px 0 4px;
+    font-size: clamp(1.95rem, 3.6vw, 3.18rem);
+    font-weight: 650;
+    letter-spacing: -.045em;
+    line-height: 1.08;
+}
+
+.tunnel-heading p {
+    margin: 8px 0 0;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.tunnel-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 286px);
+    align-items: start;
+    gap: 16px;
+}
+
+.tunnel-viewer,
+.tunnel-options {
+    min-width: 0;
+    border: 1px solid #3a3a3a;
+    border-radius: 9px;
+    background: #191919;
+}
+
+.tunnel-toolbar,
+.tunnel-help {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+}
+
+.tunnel-modes {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid #393939;
+    border-radius: 6px;
+    background: #131313;
+}
+
+.tunnel-modes button,
+.tunnel-toolbar > button,
+.tunnel-panel button {
+    font-size: .84rem;
+}
+
+.tunnel-modes button[aria-pressed="false"] {
+    border-color: transparent;
+    background: transparent;
+    color: #c4c4c4;
+}
+
+.tunnel-modes button[aria-pressed="false"]:hover {
+    background: #2b2b2b;
+}
+
+.tunnel-stage {
+    position: relative;
+    height: clamp(380px, 59vh, 680px);
+    isolation: isolate;
+    border-block: 1px solid #373737;
+    background: radial-gradient(ellipse at 48% 42%, #242424 0%, #191919 55%, #131313 100%);
+}
+
+#tunnel-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+}
+
+#tunnel-canvas.is-orbiting { cursor: grabbing; }
+#tunnel-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+
+.tunnel-legend,
+.tunnel-state {
+    position: absolute;
+    top: 13px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 28px;
+    padding: 4px 8px;
+    pointer-events: none;
+    color: #ddd;
+    font: .73rem ui-monospace, Consolas, monospace;
+}
+
+.tunnel-legend { left: 12px; }
+.tunnel-state { right: 12px; text-align: right; }
+
+.tunnel-flow-mark {
+    width: 16px;
+    height: 1px;
+    background: #999;
+}
+
+.tunnel-flow-mark::after {
+    content: '';
+    display: block;
+    width: 5px;
+    height: 5px;
+    margin: -2px 0 0 7px;
+    border-radius: 50%;
+    background: #f0f0f0;
+}
+
+.tunnel-help {
+    min-height: 42px;
+    color: var(--muted);
+    font-size: .78rem;
+    line-height: 1.45;
+}
+
+.tunnel-touch-help { display: none; }
+
+.tunnel-options {
+    display: grid;
+}
+
+.tunnel-panel {
+    padding: 16px;
+    min-width: 0;
+}
+
+.tunnel-panel + .tunnel-panel { border-top: 1px solid #3a3a3a; }
+.tunnel-panel[hidden] + .tunnel-panel { border: 0; }
+
+.tunnel-panel h2 {
+    margin: 0 0 13px;
+    font-size: .98rem;
+    font-weight: 650;
+    letter-spacing: .005em;
+}
+
+.tunnel-panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 13px;
+}
+
+.tunnel-panel-heading h2 { margin: 0; }
+
+.tunnel-drop {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    padding: 13px 10px;
+    border: 1px dashed #646464;
+    border-radius: 6px;
+    background: #151515;
+    text-align: center;
+}
+
+.tunnel-drop span,
+.tunnel-file span,
+.tunnel-note,
+.tunnel-disclosure {
+    color: var(--muted);
+    font-size: .79rem;
+    line-height: 1.5;
+}
+
+.tunnel-file {
+    display: grid;
+    gap: 2px;
+    margin: 13px 0 8px;
+    overflow-wrap: anywhere;
+}
+
+.tunnel-file strong { font-size: .89rem; }
+
+.tunnel-file-status {
+    margin: 9px 0;
+    color: #eee;
+    font-size: .82rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.tunnel-model-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tunnel-note { margin: 8px 0 0; }
+.tunnel-disclosure { margin: 12px 0 0; }
+
+.tunnel-sliders { display: grid; gap: 16px; }
+
+.tunnel-slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 6px;
+    font-size: .88rem;
+}
+
+.tunnel-slider output {
+    color: #f0f0f0;
+    font: .8rem ui-monospace, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+.tunnel-slider input {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 24px;
+    margin: 1px 0 0;
+    cursor: pointer;
+}
+
+.tunnel-scale {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    color: #a8a8a8;
+    font: .72rem ui-monospace, Consolas, monospace;
+}
+
+.tunnel-stage.is-drop-target,
+.tunnel-drop.is-drop-target {
+    outline: 2px dashed #ececec;
+    outline-offset: -4px;
+}
+
+.tunnel-message {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: min(360px, calc(100% - 32px));
+    margin: 0;
+    padding: 14px;
+    border: 1px solid #5c5c5c;
+    border-radius: 6px;
+    background: #202020;
+    text-align: center;
+    line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+    .tunnel-workspace { grid-template-columns: minmax(0, 1fr); }
+    .tunnel-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tunnel-panel[hidden] + .tunnel-panel { grid-column: 1 / -1; }
+    .tunnel-panel + .tunnel-panel { border-top: 0; border-left: 1px solid #3a3a3a; }
+    .tunnel-stage { height: clamp(290px, 53vw, 400px); }
+}
+
+@media (max-width: 475px) {
+    .tunnel-options { grid-template-columns: minmax(0, 1fr); }
+    .tunnel-panel + .tunnel-panel { border-top: 1px solid #3a3a3a; border-left: 0; }
+    .tunnel-toolbar { padding: 7px; }
+    .tunnel-modes button, .tunnel-toolbar > button { padding-inline: 7px; }
+    .tunnel-legend { left: 7px; }
+    .tunnel-state { right: 7px; }
+}
+
+@media (min-width: 365px) and (max-width: 475px) {
+    .tunnel-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (pointer: coarse) {
+    .tunnel-pointer-help { display: none; }
+    .tunnel-touch-help { display: inline; }
+    .tunnel-page button, .tunnel-slider input { min-height: 44px; }
+}
