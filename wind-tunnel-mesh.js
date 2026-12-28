@@ -364,16 +364,20 @@ function normalizeMesh(raw, zUp) {
     const span = Math.max(...size);
     if (!(span > 0) || !Number.isFinite(span)) throw new Error('The mesh has no usable dimensions.');
     const center = min.map((value, axis) => value + size[axis] * .5);
-    const scale = Math.min(2.55, 2.88 / Math.hypot(size[0] / span, size[zUp ? 1 : 2] / span));
     const positions = new Float32Array(raw.length);
+    let radiusSquared = 0;
     for (let i = 0; i < raw.length; i += 3) {
-        const x = (raw[i] - center[0]) / span * scale;
-        const y = (raw[i + 1] - center[1]) / span * scale;
-        const z = (raw[i + 2] - center[2]) / span * scale;
+        const x = (raw[i] - center[0]) / span;
+        const y = (raw[i + 1] - center[1]) / span;
+        const z = (raw[i + 2] - center[2]) / span;
+        radiusSquared = Math.max(radiusSquared, x * x + y * y + z * z);
         positions[i] = x;
         positions[i + 1] = zUp ? z : y;
         positions[i + 2] = zUp ? -y : z;
     }
+    // Keep the model centered and inside the tunnel through any rotation.
+    const scale = Math.min(2.55, 1.45 / Math.sqrt(radiusSquared));
+    for (let i = 0; i < positions.length; i++) positions[i] *= scale;
 
     const normals = new Float32Array(raw.length);
     let surface = false;
@@ -390,7 +394,7 @@ function normalizeMesh(raw, zUp) {
         }
     }
     if (!surface) throw new Error('The mesh contains no triangles with surface area.');
-    return { positions, normals, triangles: raw.length / 9 };
+    return { positions, normals, triangles: raw.length / 9, radius: scale * Math.sqrt(radiusSquared) };
 }
 
 export async function loadMesh(file) {

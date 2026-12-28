@@ -1,7 +1,7 @@
-import { buildField, traceStreamlines } from './wind-tunnel-flow.js';
+import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=2';
 
 let mesh;
-let angle;
+let geometryRevision;
 let field;
 
 self.onmessage = ({ data }) => {
@@ -10,12 +10,12 @@ self.onmessage = ({ data }) => {
             mesh = data.positions;
             field = null;
         }
-        if (!field || data.angle !== angle) {
-            angle = data.angle;
-            field = buildField(mesh, angle);
+        if (!field || data.geometryRevision !== geometryRevision) {
+            geometryRevision = data.geometryRevision;
+            field = buildField(mesh, data.rotation);
         }
-        const flow = traceStreamlines(field, data.speed, data.viscosity);
-        self.postMessage({ id: data.id, flow }, [flow.points.buffer, flow.inlets.buffer]);
+        const flow = traceStreamlines(field, data.speed, data.viscosity, data.count);
+        self.postMessage({ id: data.id, flow }, [flow.points.buffer, flow.pressure.buffer, flow.inlets.buffer]);
     } catch {
         self.postMessage({ id: data.id, error: 'The airflow preview could not be calculated for this model.' });
     }

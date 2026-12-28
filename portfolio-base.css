@@ -1,0 +1,111 @@
+:root {
+    --portfolio-font: "Times New Roman", Times, serif;
+    font-family: var(--portfolio-font);
+}
+
+button, input, select, textarea, option, code, kbd, samp {
+    font-family: var(--portfolio-font);
+}
+
+.simulation-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+
+.simulation-navigation {
+    position: relative;
+    display: inline-block;
+    z-index: 12;
+    font-size: .95rem;
+}
+
+.simulation-navigation summary {
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid #666;
+    border-radius: 5px;
+    background: #252525;
+    color: #f4f4f4;
+    white-space: nowrap;
+    cursor: pointer;
+    list-style: none;
+}
+
+.simulation-navigation summary::-webkit-details-marker { display: none; }
+
+.simulation-navigation summary::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+}
+
+.simulation-navigation details[open] summary::after { transform: rotate(225deg); margin-top: 3px; }
+.simulation-navigation summary:hover { background: #353535; }
+
+.simulation-navigation .simulation-menu {
+    position: absolute;
+    inset: 100% auto auto 0;
+    margin: 5px 0 0;
+    min-width: 190px;
+    padding: 4px;
+    border: 1px solid #656565;
+    border-radius: 6px;
+    background: #1c1c1c;
+    color: #f4f4f4;
+    list-style: none;
+    box-shadow: 0 8px 22px #0008;
+}
+
+.simulation-navigation .simulation-menu a {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 5px 9px;
+    border-radius: 3px;
+    color: inherit;
+    font-size: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.simulation-navigation .simulation-menu a:hover,
+.simulation-navigation .simulation-menu a[aria-current="page"] { background: #373737; }
+
+.simulation-navigation summary:focus-visible,
+.simulation-navigation .simulation-menu a:focus-visible,
+.simulation-home:focus-visible { outline: 2px solid #f3f3f3; outline-offset: 2px; }
+
+.simulation-footer {
+    margin-top: auto;
+    padding: 10px 0 0;
+    text-align: left;
+}
+
+.simulation-home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 7px 12px;
+    border-radius: 5px;
+    background: #555;
+    color: #fff;
+    font-size: .94rem;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.simulation-home:hover { background: #707070; }
+
+@media (pointer: coarse) {
+    .simulation-navigation summary,
+    .simulation-navigation .simulation-menu a,
+    .simulation-home { min-height: 44px; }
+}

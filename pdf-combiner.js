@@ -1,4 +1,4 @@
-import {readPdf,rasterPdf,pdfWriter,saveBlob} from "./web-codecs.js";
+import {readPdf,rasterPdf,pdfWriter,saveBlob} from "./web-codecs.js?v=2";
 
 const $=id=>document.getElementById(id), msg=text=>{$("status").textContent=text;};
 const files=[];

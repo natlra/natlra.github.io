@@ -1,4 +1,4 @@
-export const STREAMLINE_COUNT = 20;
+export const STREAMLINES = { min: 10, max: 50, initial: 20 };
 export const TUNNEL = { length: 4.48, radius: 1.96 };
 
 const cell = .14;
@@ -12,9 +12,32 @@ const offsets = [1, -1, nx, -nx, plane, -plane];
 const samples = 165;
 const firstX = -4.34;
 const dx = -2 * firstX / (samples - 1);
-const seeds = [];
-for (const y of [-1.28, -.39, .39, 1.28]) {
-    for (const z of [-1.23, -.62, 0, .62, 1.23]) seeds.push([firstX, y, z, 0]);
+function inletSeeds(count) {
+    const seeds = [];
+    const rows = Math.round(Math.sqrt(count * .8));
+    for (let row = 0; row < rows; row++) {
+        const columns = Math.floor(count / rows) + Number(row < count % rows);
+        const height = -1.28 + 2.56 * row / (rows - 1);
+        const y = Math.abs(height) < .001 ? .13 : height;
+        for (let col = 0; col < columns; col++) {
+            const z = -1.23 + 2.46 * col / (columns - 1);
+            seeds.push([firstX, y, z, 0]);
+        }
+    }
+    return seeds;
+}
+
+export function modelRotation(x, y, z) {
+    const [rx, ry, rz] = [x, y, z].map(degrees => degrees * Math.PI / 180);
+    const cx = Math.cos(rx), sx = Math.sin(rx);
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    const cz = Math.cos(rz), sz = Math.sin(rz);
+    // Compose X, Y, then Z in the file coordinates. The viewport maps (x, y, z) to (x, z, -y).
+    return new Float32Array([
+        cz * cy, -sy, -sz * cy,
+        cz * sy * cx + sz * sx, cy * cx, cz * sx - sz * sy * cx,
+        sz * cx - cz * sy * sx, -cy * sx, sz * sy * sx + cz * cx
+    ]);
 }
 
 function rasterize(vertices, axis, surface, changes, crossings) {
@@ -49,19 +72,19 @@ function rasterize(vertices, axis, surface, changes, crossings) {
     return hit;
 }
 
-function voxelize(positions, angle) {
+function voxelize(positions, rotation) {
     const solid = new Uint8Array(cells);
     const changes = new Uint8Array(cells);
     const crossings = new Uint8Array(ny * nz);
     const vertices = new Float64Array(9);
-    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const [a, b, c, d, e, f, g, h, j] = rotation;
     for (let i = 0; i < positions.length; i += 9) {
         for (let corner = 0; corner < 9; corner += 3) {
             const x = positions[i + corner], y = positions[i + corner + 1], z = positions[i + corner + 2];
             // Shift sample rays slightly off grid-aligned triangle edges.
-            vertices[corner] = (cos * x + sin * z) / cell + midpoint[0] + .00013;
-            vertices[corner + 1] = y / cell + midpoint[1] + .00031;
-            vertices[corner + 2] = (cos * z - sin * x) / cell + midpoint[2] + .00047;
+            vertices[corner] = (a * x + d * y + g * z) / cell + midpoint[0] + .00013;
+            vertices[corner + 1] = (b * x + e * y + h * z) / cell + midpoint[1] + .00031;
+            vertices[corner + 2] = (c * x + f * y + j * z) / cell + midpoint[2] + .00047;
         }
         const ax = vertices[3] - vertices[0], ay = vertices[4] - vertices[1], az = vertices[5] - vertices[2];
         const bx = vertices[6] - vertices[0], by = vertices[7] - vertices[1], bz = vertices[8] - vertices[2];
@@ -89,8 +112,8 @@ function voxelize(positions, angle) {
     return solid;
 }
 
-export function buildField(positions, angle) {
-    const solid = voxelize(positions, angle);
+export function buildField(positions, rotation) {
+    const solid = voxelize(positions, rotation);
     const neighbors = new Uint8Array(cells);
     const source = new Float32Array(cells);
     const invCount = new Float32Array(cells);
@@ -201,7 +224,10 @@ function flowAt(velocity, wake, x, y, z, vector) {
             }
         }
     }
-    vector[0] = Math.max(.17, vector[0] * (1 - .74 * deficit));
+    const axial = vector[0] * (1 - .74 * deficit);
+    vector[0] = Math.max(.17, axial);
+    // Bernoulli-style relative pressure from the estimated local speed and the inlet speed.
+    return clamp(1 - axial * axial - vector[1] ** 2 - vector[2] ** 2, -1, 1);
 }
 
 function skirtVoxel(solid, x, y, z, radius) {
@@ -225,9 +251,11 @@ function skirtVoxel(solid, x, y, z, radius) {
     return nearest;
 }
 
-export function traceStreamlines(field, speed, viscosity) {
+export function traceStreamlines(field, speed, viscosity, count = STREAMLINES.initial) {
     const wake = mixWake(field.solid, Math.max(speed, 2), viscosity);
-    const points = new Float32Array(STREAMLINE_COUNT * samples * 4);
+    const seeds = inletSeeds(clamp(Math.round(count), STREAMLINES.min, STREAMLINES.max));
+    const points = new Float32Array(seeds.length * samples * 4);
+    const pressure = new Float32Array(seeds.length * samples);
     const ranges = [];
     const v = new Float32Array(3);
     const limit = TUNNEL.radius - cell;
@@ -236,12 +264,12 @@ export function traceStreamlines(field, speed, viscosity) {
         let [x, y, z, time] = seed;
         const first = p / 4;
         for (let s = 0; s < samples; s++) {
+            pressure[p / 4] = flowAt(field.velocity, wake, x, y, z, v);
             points[p++] = x;
             points[p++] = y;
             points[p++] = z;
             points[p++] = time;
             if (s === samples - 1) break;
-            flowAt(field.velocity, wake, x, y, z, v);
             flowAt(field.velocity, wake, x + dx * .5, y + dx * .5 * v[1] / v[0], z + dx * .5 * v[2] / v[0], v);
             const nextX = x + dx;
             let nextY = clamp(y + dx * clamp(v[1] / v[0], -2.25, 2.25), -limit, limit);
@@ -258,5 +286,5 @@ export function traceStreamlines(field, speed, viscosity) {
         }
         ranges.push({ first, count: p / 4 - first });
     }
-    return { points: points.subarray(0, p), ranges, inlets: Float32Array.from(seeds.flat()) };
+    return { points: points.subarray(0, p), pressure: pressure.subarray(0, p / 4), ranges, inlets: Float32Array.from(seeds.flat()) };
 }

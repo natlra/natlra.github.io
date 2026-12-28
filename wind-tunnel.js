@@ -1,6 +1,6 @@
-import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js';
-import { STREAMLINE_COUNT } from './wind-tunnel-flow.js';
-import { WindTunnelView } from './wind-tunnel-view.js';
+import { loadMesh, sampleMesh } from './wind-tunnel-mesh.js?v=2';
+import { STREAMLINES, modelRotation } from './wind-tunnel-flow.js?v=2';
+import { WindTunnelView } from './wind-tunnel-view.js?v=2';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -9,16 +9,20 @@ const message = byId('viewport-message');
 const fileInput = byId('model-file');
 const speedInput = byId('wind-speed');
 const viscosityInput = byId('viscosity');
+const countInput = byId('streamline-count');
+const rotationInputs = ['rotation-x', 'rotation-y', 'rotation-z'].map(byId);
 const pauseButton = byId('pause-flow');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const number = new Intl.NumberFormat();
 const defaultCamera = { azimuth: .22, elevation: .29, zoom: 1 };
 const camera = { ...defaultCamera };
 const pointers = new Map();
+const angles = [0, 0, 0];
 
 let mesh = sampleMesh();
 let tunnel = true;
-let modelTurn = 0;
+let rotation = modelRotation(...angles);
+let geometryRevision = 0;
 let paused = motionPreference.matches;
 let phase = 0;
 let flow;
@@ -49,13 +53,16 @@ function draw(time) {
     const moving = tunnel && flow && !paused && speed > 0;
     if (moving && lastTime) phase = (phase + Math.min(.05, (time - lastTime) / 1000) * speed * .17) % 2.35;
     lastTime = moving ? time : 0;
-    view.render(camera, { tunnel, angle: modelTurn * Math.PI / 180, phase, speed });
+    view.render(camera, { tunnel, rotation, phase, speed });
     if (moving) scheduleDraw();
 }
 
 function updateState() {
     state.hidden = !tunnel || !view;
     byId('flow-legend').hidden = !tunnel || !view;
+    byId('pressure-legend').hidden = !tunnel || !view;
+    const count = flow?.ranges.length ?? countInput.valueAsNumber;
+    byId('stream-count').textContent = `${count} streamlines`;
     let text = '';
     if (flowError) text = flowError;
     else if (!flow) text = 'Calculating flow…';
@@ -77,7 +84,7 @@ function startView() {
         message.hidden = false;
         message.textContent = 'Enable WebGL in your browser to view the 3D model.';
     }
-    for (const control of [byId('reset-view'), byId('turn-model'), speedInput, viscosityInput]) control.disabled = !view;
+    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, viscosityInput, countInput, ...rotationInputs]) control.disabled = !view;
     canvas.tabIndex = view ? 0 : -1;
     updateState();
     scheduleDraw();
@@ -85,6 +92,7 @@ function startView() {
 
 function requestFlow(clear = false) {
     if (clear) {
+        geometryRevision++;
         flow = null;
         view?.setFlow(null);
         phase = 0;
@@ -97,9 +105,11 @@ function requestFlow(clear = false) {
     if (!tunnel || !view) return;
     pending = {
         id: ++flowId,
-        angle: modelTurn * Math.PI / 180,
+        geometryRevision,
+        rotation,
         speed: speedInput.valueAsNumber,
-        viscosity: viscosityInput.valueAsNumber
+        viscosity: viscosityInput.valueAsNumber,
+        count: countInput.valueAsNumber
     };
     queueFlow();
 }
@@ -123,7 +133,7 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=2', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
             worker.addEventListener('message', ({ data }) => {
                 busy = false;
@@ -155,6 +165,7 @@ function syncSliders() {
     const viscosity = viscosityInput.valueAsNumber.toFixed(1);
     byId('speed-value').value = `${speed} m/s`;
     byId('viscosity-value').value = `${viscosity}×`;
+    byId('streamline-value').value = countInput.value;
     speedInput.setAttribute('aria-valuetext', `${speed} meters per second`);
     viscosityInput.setAttribute('aria-valuetext', `${viscosity} times baseline`);
 }
@@ -164,9 +175,15 @@ function resetView() {
     scheduleDraw();
 }
 
+function resetRotation() {
+    angles.fill(0);
+    for (const input of rotationInputs) input.value = '0';
+    rotation = modelRotation(...angles);
+}
+
 function setMesh(next, sample) {
     mesh = next;
-    modelTurn = 0;
+    resetRotation();
     byId('model-name').textContent = mesh.name;
     byId('model-details').textContent = `${mesh.format} · ${number.format(mesh.triangles)} triangles`;
     byId('load-sample').hidden = sample;
@@ -309,14 +326,24 @@ byId('load-sample').addEventListener('click', () => {
     fileStatus();
     setMesh(sampleMesh(), true);
 });
-byId('turn-model').addEventListener('click', () => {
-    modelTurn = (modelTurn + 45) % 360;
+for (const [axis, input] of rotationInputs.entries()) {
+    input.addEventListener('input', () => {
+        const value = input.valueAsNumber;
+        if (!Number.isFinite(value) || input.validity.rangeOverflow || input.validity.rangeUnderflow || angles[axis] === value) return;
+        angles[axis] = value;
+        rotation = modelRotation(...angles);
+        requestFlow(true);
+    });
+    input.addEventListener('change', () => { input.value = String(angles[axis]); });
+}
+byId('reset-rotation').addEventListener('click', () => {
+    resetRotation();
     requestFlow(true);
 });
 byId('reset-view').addEventListener('click', resetView);
 byId('wind-mode').addEventListener('click', () => setMode(true));
 byId('model-mode').addEventListener('click', () => setMode(false));
-for (const slider of [speedInput, viscosityInput]) {
+for (const slider of [speedInput, viscosityInput, countInput]) {
     slider.addEventListener('input', () => {
         syncSliders();
         requestFlow();
@@ -339,7 +366,9 @@ document.addEventListener('visibilitychange', () => {
 });
 new ResizeObserver(scheduleDraw).observe(canvas);
 
-byId('stream-count').textContent = `${STREAMLINE_COUNT} streamlines`;
+countInput.min = String(STREAMLINES.min);
+countInput.max = String(STREAMLINES.max);
+countInput.value = String(STREAMLINES.initial);
 syncSliders();
 startView();
 setMesh(mesh, true);

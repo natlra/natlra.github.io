@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>RGB Color Picker</title>
-    <link rel="stylesheet" href="toolkit.css?v=3">
+    <link rel="stylesheet" href="portfolio-base.css">
+    <script src="simulation-navigation.js" defer></script>
+    <link rel="stylesheet" href="toolkit.css?v=4">
     <style>
         body { display: flex; flex-direction: column; min-height: 100dvh; }
         .home-footer { margin-top: auto; }
@@ -87,7 +91,7 @@
         }
         .color-codes { display: grid; gap: 12px; }
         .code-row { display: flex; gap: 8px; }
-        .code-row input { min-width: 0; font-family: ui-monospace, monospace; }
+        .code-row input { min-width: 0; font-family: var(--portfolio-font); }
         .code-row button { flex: none; min-height: 44px; }
         #copy-status { min-height: 1.25em; margin: 0; color: var(--muted); font-size: .875rem; }
         details summary { cursor: pointer; color: var(--muted); }
@@ -157,11 +161,7 @@
     <header class="top">
         <div class="nav">
             <h1>RGB Color Picker</h1>
-            <nav class="nav" aria-label="Tools">
-                <a href="simulation04.html">TraceBench</a>
-                <a href="simulation05.html">PDF Combiner</a>
-                <a href="scientific-calculator.html">Calculator</a>
-            </nav>
+            <nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="rgb"></nav>
         </div>
     </header>
     <main class="picker-workspace">
@@ -217,6 +217,6 @@
             </figcaption>
         </figure>
     </main>
-    <footer class="home-footer"><a class="home-link" href="index.html">Back to Home</a></footer>
+    <footer class="home-footer"><a class="simulation-home" href="index.html">Back to Home</a></footer>
 </body>
 </html>

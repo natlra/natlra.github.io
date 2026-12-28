@@ -207,7 +207,7 @@ export class SketchView {
     g.restore();
     this.dims=[];
     function label(p,text) {
-      g.font="600 12px system-ui";g.textBaseline="middle";g.textAlign="center";
+      g.font='600 12px "Times New Roman", Times, serif';g.textBaseline="middle";g.textAlign="center";
       const w=g.measureText(text).width+10, box=[p[0]-w/2,p[1]-9,w,18];
       g.fillStyle="#242424";g.fillRect(...box);g.fillStyle="#fff";g.fillText(text,...p);return box;
     }

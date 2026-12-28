@@ -1,6 +1,6 @@
 import {add,sub,times,dist,dot,cross,length,mid,arc,atArc,boxShape,shapePoints,segments,splines,nearestSegment,
   intersection,makeShape,validShape,dimensions,dimensionPoints,offsetGeometry,labelFor,resolve,rounded} from "./sketch-geometry.js?v=3";
-import {readImage,zip,saveBlob} from "./web-codecs.js";
+import {readImage,zip,saveBlob} from "./web-codecs.js?v=2";
 
 const f=n=>Number(n.toFixed(10)).toString();
 const pair=p=>f(p[0])+" "+f(p[1]);
@@ -135,7 +135,7 @@ export function svgExport(project,withLabels) {
     include(x-n.label.length*font*.32,y-font);include(x+n.label.length*font*.32,y+font);
     for(const line of n.lines)for(const p of line)include(...p);
     return n.lines.map(p=>'<path d="M '+p.map(pair).join(" L ")+'"/>').join("")+
-      '<text x="'+f(x)+'" y="'+f(y)+'" fill="#444" stroke="none" text-anchor="middle" font-family="sans-serif" font-size="'+f(font)+'">'+xml(n.label)+'</text>';
+      '<text x="'+f(x)+'" y="'+f(y)+'" fill="#444" stroke="none" text-anchor="middle" font-family="Times New Roman, Times, serif" font-size="'+f(font)+'">'+xml(n.label)+'</text>';
   }).join("");
   const [l,t,r,b]=limits, width=r-l+4*stroke,height=b-t+4*stroke, unit=project.scale>0?project.units:"px";
   const scale=project.scale>0?project.scale/(unit==="in"?25.4:1):1;

@@ -13,7 +13,7 @@ body {
     padding-bottom: 80px;
     background: #111;
     color: #fff;
-    font-family: Arial, sans-serif;
+    font-family: var(--portfolio-font);
 }
 
 .background-image {
@@ -183,7 +183,7 @@ body {
     border: 0;
     background: transparent;
     color: #fff;
-    font: 1.8rem Arial, sans-serif;
+    font: 1.8rem var(--portfolio-font);
     cursor: pointer;
 }
 

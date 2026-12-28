@@ -2,17 +2,21 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Open STL and 3MF models and explore airflow around them in an interactive wind tunnel.">
     <title>3D Model Viewer | Wind Tunnel</title>
-    <link rel="stylesheet" href="toolkit.css?v=3">
-    <link rel="stylesheet" href="wind-tunnel.css">
-    <script type="module" src="wind-tunnel.js"></script>
+    <link rel="stylesheet" href="portfolio-base.css">
+    <script src="simulation-navigation.js" defer></script>
+    <link rel="stylesheet" href="toolkit.css?v=4">
+    <link rel="stylesheet" href="wind-tunnel.css?v=2">
+    <script type="module" src="wind-tunnel.js?v=2"></script>
 </head>
-<body>
+<body class="simulation-page">
     <main class="tunnel-page">
         <header class="tunnel-heading">
-            <a class="tunnel-back" href="index.html#simulations">← Simulations and Tools</a>
+            <nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="wind"></nav>
             <h1>3D Model Viewer</h1>
             <p>Open an STL or 3MF and explore airflow around it.</p>
         </header>
@@ -34,9 +38,15 @@
                     <div id="flow-state" class="tunnel-state" aria-live="polite">Calculating flow…</div>
                     <p id="viewport-message" class="tunnel-message" role="status" hidden></p>
                 </div>
-                <div id="orbit-help" class="tunnel-help">
-                    <span class="tunnel-pointer-help">Drag or use arrow keys to orbit · Scroll or use + / − to zoom</span>
-                    <span class="tunnel-touch-help">Drag to orbit · Pinch to zoom</span>
+                <div class="tunnel-help">
+                    <span id="orbit-help">
+                        <span class="tunnel-pointer-help">Drag or use arrow keys to orbit · Scroll or use + / − to zoom</span>
+                        <span class="tunnel-touch-help">Drag to orbit · Pinch to zoom</span>
+                    </span>
+                    <div id="pressure-legend" class="tunnel-pressure" aria-label="Moving indicators show estimated relative pressure">
+                        <strong>Relative pressure</strong>
+                        <span class="pressure-low">Low</span><span class="pressure-mid">Medium</span><span class="pressure-high">High</span>
+                    </div>
                 </div>
             </section>
 
@@ -50,14 +60,20 @@
                         <div class="tunnel-slider">
                             <label for="wind-speed">Wind speed</label>
                             <output id="speed-value" for="wind-speed" aria-live="off">12 m/s</output>
-                            <input id="wind-speed" type="range" min="0" max="40" step="1" value="12" aria-valuetext="12 meters per second">
+                            <input id="wind-speed" type="range" min="0" max="40" step="1" value="12" autocomplete="off" aria-valuetext="12 meters per second">
                             <div class="tunnel-scale" aria-hidden="true"><span>0</span><span>40 m/s</span></div>
                         </div>
                         <div class="tunnel-slider">
                             <label for="viscosity">Viscosity</label>
                             <output id="viscosity-value" for="viscosity" aria-live="off">1.0×</output>
-                            <input id="viscosity" type="range" min="0.2" max="3" step="0.1" value="1" aria-valuetext="1.0 times baseline" aria-describedby="viscosity-help">
+                            <input id="viscosity" type="range" min="0.2" max="3" step="0.1" value="1" autocomplete="off" aria-valuetext="1.0 times baseline" aria-describedby="viscosity-help">
                             <div class="tunnel-scale" aria-hidden="true"><span>0.2×</span><span>3.0×</span></div>
+                        </div>
+                        <div class="tunnel-slider">
+                            <label for="streamline-count">Streamlines</label>
+                            <output id="streamline-value" for="streamline-count" aria-live="off">20</output>
+                            <input id="streamline-count" type="range" min="10" max="50" step="1" value="20" autocomplete="off">
+                            <div class="tunnel-scale" aria-hidden="true"><span>10</span><span>50</span></div>
                         </div>
                     </div>
                     <p id="viscosity-help" class="tunnel-note">Higher viscosity smooths the wake faster.</p>
@@ -75,16 +91,23 @@
                         <strong id="model-name">Sample body</strong>
                         <span id="model-details">Built-in model</span>
                     </div>
+                    <fieldset class="tunnel-rotation">
+                        <legend>Model rotation (degrees)</legend>
+                        <label for="rotation-x">X<input id="rotation-x" type="number" min="-360" max="360" step="any" value="0" autocomplete="off"></label>
+                        <label for="rotation-y">Y<input id="rotation-y" type="number" min="-360" max="360" step="any" value="0" autocomplete="off"></label>
+                        <label for="rotation-z">Z<input id="rotation-z" type="number" min="-360" max="360" step="any" value="0" autocomplete="off"></label>
+                    </fieldset>
                     <div class="tunnel-model-actions">
-                        <button id="turn-model" type="button" title="Turn the model relative to the airflow">Turn model 45°</button>
+                        <button id="reset-rotation" type="button">Reset rotation</button>
                         <button id="load-sample" type="button" hidden>Load sample</button>
                     </div>
                     <p class="tunnel-note">Files are opened locally in your browser.</p>
                 </section>
             </aside>
         </div>
-        <p class="tunnel-disclosure">The wind tunnel uses a coarse flow model for qualitative visualization.</p>
+        <p class="tunnel-disclosure">Models fit the viewport automatically. Flow and pressure are qualitative estimates.</p>
         <noscript><p>Enable JavaScript to open models and run the wind tunnel.</p></noscript>
     </main>
+    <footer class="simulation-footer tunnel-footer"><a class="simulation-home" href="index.html">Back to Home</a></footer>
 </body>
 </html>

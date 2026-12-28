@@ -1,5 +1,5 @@
-const cdn = "https://cdn.jsdelivr.net/npm/";
-let pdfModule, heifModule, pdfLib, zipLib, typeLib, defaultFont;
+const asset = name => new URL(`./vendor/${name}`, import.meta.url).href;
+let pdfModule, heifModule, pdfLib, zipLib, typeLib, defaultFont, pdfResources;
 
 function script(url, name) {
   return new Promise((resolve, reject) => {
@@ -7,32 +7,46 @@ function script(url, name) {
     const tag = document.createElement("script");
     tag.src = url;
     tag.onload = () => globalThis[name] ? resolve(globalThis[name]) : reject(new Error(name + " could not start."));
-    tag.onerror = () => { tag.remove(); reject(new Error(name + " could not load. Check the browser connection.")); };
+    tag.onerror = () => { tag.remove(); reject(new Error(name + " could not load.")); };
     document.head.append(tag);
   });
 }
 
 export function pdfjs() {
-  return pdfModule ??= import(cdn + "pdfjs-dist@5.6.205/build/pdf.mjs").then(module => {
-    module.GlobalWorkerOptions.workerSrc = cdn + "pdfjs-dist@5.6.205/build/pdf.worker.mjs";
+  return pdfModule ??= import(asset("pdf.min.mjs")).then(module => {
+    module.GlobalWorkerOptions.workerSrc = asset("pdf.worker.min.mjs");
     return module;
   }).catch(error => { pdfModule = null; throw error; });
 }
 export function pdfWriter() {
-  return pdfLib ??= script(cdn + "pdf-lib@1.17.1/dist/pdf-lib.min.js", "PDFLib")
+  return pdfLib ??= script(asset("pdf-lib.min.js"), "PDFLib")
     .catch(error => { pdfLib = null; throw error; });
 }
 export function zip() {
-  return zipLib ??= script(cdn + "jszip@3.10.1/dist/jszip.min.js", "JSZip")
+  return zipLib ??= script(asset("jszip.min.js"), "JSZip")
     .catch(error => { zipLib = null; throw error; });
 }
+class PdfResources {
+  async fetch({ kind, filename }) {
+    const folders = { cMapUrl: "cmaps", standardFontDataUrl: "standard_fonts", wasmUrl: "wasm" };
+    const folder = folders[kind];
+    if (!folder || !/^[\w.-]+$/.test(filename)) throw new Error("Invalid PDF resource.");
+    pdfResources ??= Promise.all([zip(), fetch(asset("pdf-resources.zip"))]).then(async ([JSZip, response]) => {
+      if (!response.ok) throw new Error("The bundled PDF resources could not load.");
+      return JSZip.loadAsync(await response.arrayBuffer());
+    }).catch(error => { pdfResources = null; throw error; });
+    const file = (await pdfResources).file(`${folder}/${filename}`);
+    if (!file) throw new Error(`Missing bundled PDF resource ${filename}.`);
+    return file.async("uint8array");
+  }
+}
+
 export async function readPdf(bytes) {
   const api = await pdfjs();
   const options = {
     data: bytes,
-    cMapUrl: cdn + "pdfjs-dist@5.6.205/cmaps/",
-    standardFontDataUrl: cdn + "pdfjs-dist@5.6.205/standard_fonts/",
-    wasmUrl: cdn + "pdfjs-dist@5.6.205/wasm/",
+    BinaryDataFactory: PdfResources,
+    useWorkerFetch: false,
     cMapPacked: true,
     isEvalSupported: false
   };
@@ -49,7 +63,7 @@ export async function rasterPdf(page, maxWidth, maxHeight, maxScale = 2.75) {
 }
 
 export async function readHeif(file) {
-  const module = await (heifModule ??= import(cdn + "libheif-js@1.23.7/libheif-wasm/libheif-bundle.mjs")
+  const module = await (heifModule ??= import(asset("libheif-bundle.mjs"))
     .catch(error => { heifModule = null; throw error; }));
   let api = module.default ?? module;
   if (!api.HeifDecoder && typeof api === "function") api = await api();
@@ -80,10 +94,10 @@ export function readImage(blob) {
 }
 
 export async function fontOutline(text, height, file) {
-  const library = await (typeLib ??= script(cdn + "opentype.js@1.3.4/dist/opentype.min.js", "opentype")
+  const library = await (typeLib ??= script(asset("opentype.min.js"), "opentype")
     .catch(error => { typeLib = null; throw error; }));
   const font = file ? library.parse(await file.arrayBuffer()) :
-    await (defaultFont ??= fetch(cdn + "@fontsource/archivo@5.2.8/files/archivo-latin-400-normal.woff")
+    await (defaultFont ??= fetch(asset("tinos-latin-400-normal.woff"))
       .then(response => {
         if (!response.ok) throw new Error("The default font could not load. Choose a local font and retry.");
         return response.arrayBuffer();

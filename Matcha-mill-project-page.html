@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Matcha Mill Project</title>
+    <link rel="stylesheet" href="portfolio-base.css">
     <style>
         * {
             margin: 0;
@@ -14,7 +15,7 @@
         html,
         body {
             min-height: 100%;
-            font-family: Arial, sans-serif;
+            font-family: var(--portfolio-font);
             color: #fff;
             overflow-x: hidden;
             scroll-behavior: smooth;
@@ -267,7 +268,7 @@
             background: rgba(17,17,17,.96); color: #fff; text-align: center;
             width: 100%; padding: 20px; margin: 0; box-sizing: border-box;
             position: sticky; top: 0; z-index: 20; box-shadow: 0 4px 6px #0008;
-            font-family: Arial, sans-serif;
+            font-family: var(--portfolio-font);
         }
         header.project-header h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); margin: 0 0 12px; line-height: 1.2; }
         header.project-header .sub-nav {
@@ -295,7 +296,7 @@
         .back-to-home {
             position: fixed; bottom: 20px; left: 20px; padding: 10px 20px;
             background-color: #555555; color: white; border: none; border-radius: 5px;
-            font-family: Arial, sans-serif; font-size: 16px; line-height: normal;
+            font-family: var(--portfolio-font); font-size: 16px; line-height: normal;
             text-decoration: none; cursor: pointer; transition: background-color .3s ease; z-index: 100;
         }
         .back-to-home:hover { background-color: #707070; }

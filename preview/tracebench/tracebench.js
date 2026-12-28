@@ -2,9 +2,9 @@ import {add,sub,times,dist,cross,arc,segments,shapePoints,makeShape,validShape,n
   moveVertex,removePart,trimSegment,parseValue,resolve,edgeRef,axisRef,refEqual,pointRef,branchFor,measured,labelFor,relations,dimensions,
   dimensionPoints,seedAxisRelation,solve,
   perUnit,measurement,rounded} from "./sketch-geometry.js?v=3";
-import {svgExport,dxfExport,exported,readProject,saveProject} from "./sketch-files.js?v=3";
-import {SketchView} from "./sketch-view.js?v=3";
-import {readImage,readHeif,readPdf,rasterPdf,fontOutline,saveBlob} from "./web-codecs.js";
+import {svgExport,dxfExport,exported,readProject,saveProject} from "./sketch-files.js?v=4";
+import {SketchView} from "./sketch-view.js?v=4";
+import {readImage,readHeif,readPdf,rasterPdf,fontOutline,saveBlob} from "./web-codecs.js?v=2";
 
 const $=id=>document.getElementById(id), canvas=$("drawing"), view=new SketchView(canvas);
 const keys={v:"Select",c:"Calibrate",m:"Ruler",l:"Line",r:"Rectangle",q:"Square",o:"Circle",a:"Arc",s:"Spline",

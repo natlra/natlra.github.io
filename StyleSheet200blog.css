@@ -12,7 +12,7 @@ html {
 
 body {
     isolation: isolate;
-    font-family: Arial, sans-serif;
+    font-family: var(--portfolio-font);
     color: #fff;
     background-color: #000;
     line-height: 1.6;

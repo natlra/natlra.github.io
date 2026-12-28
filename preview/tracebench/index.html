@@ -2,15 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>TraceBench</title>
-<link rel="stylesheet" href="toolkit.css?v=3">
-<script type="module" src="tracebench.js?v=5"></script>
+<link rel="stylesheet" href="../../portfolio-base.css">
+<script src="../../simulation-navigation.js" defer></script>
+<link rel="stylesheet" href="toolkit.css?v=4">
+<script type="module" src="tracebench.js?v=6"></script>
 </head>
 <body class="trace-page">
 <header class="top">
-  <div class="nav"><h1>TraceBench</h1><nav class="nav" aria-label="Tools"><a href="simulation05.html">PDF Combiner</a><a href="../../scientific-calculator.html">Calculator</a></nav></div>
+  <div class="nav"><h1>TraceBench</h1><nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="tracebench" data-preview></nav></div>
   <div class="actions">
     <button id="import" class="primary" type="button">Import reference</button>
     <button id="open-project" type="button">Open project</button>
@@ -71,7 +75,7 @@
     <button id="constraints" type="button">Sketch constraints</button>
   </aside>
 </main>
-<footer class="status"><a class="home-link" href="../../index.html">Back to Home</a><span id="status" role="status">Wheel to zoom · Middle drag or Space + drag to pan</span><output id="coordinates"></output></footer>
+<footer class="status"><a class="simulation-home" href="../../index.html">Back to Home</a><span id="status" role="status">Wheel to zoom · Middle drag or Space + drag to pan</span><output id="coordinates"></output></footer>
 <input id="image-file" type="file" accept="image/*,.heic,.heif,.hif,.pdf,.svg,.tracebench,.json" hidden>
 <input id="project-file" type="file" accept=".tracebench,.json" hidden>
 <dialog id="dialog"><form id="dialog-form" method="dialog"><h2 id="dialog-title"></h2><div id="dialog-content"></div><div class="row"><button type="button" id="dialog-cancel">Cancel</button><button type="submit" class="primary" id="dialog-accept">Apply</button></div></form></dialog>

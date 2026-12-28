@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Scientific Calculator</title>
+    <link rel="stylesheet" href="portfolio-base.css">
+    <script src="simulation-navigation.js" defer></script>
     <style>
 :root {
     color-scheme: dark;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    font-family: var(--portfolio-font);
     background: #151515;
     color: #f2f2f2;
     --panel: #232323;
@@ -55,16 +59,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .heading, .status-line, .tool-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .heading { margin-bottom: 5px; }
-.tool-nav { display: flex; gap: clamp(8px, 3vw, 16px); align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.tool-nav a { display: inline-flex; align-items: center; min-height: 32px; color: #dedede; font-size: .85rem; }
-.tool-nav a[aria-current="page"] { color: #fff; font-weight: 650; text-decoration: none; }
-.home-link {
-    display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
-    margin-top: 12px; padding: 8px 16px; border-radius: 5px; color: #fff; background: #555; text-decoration: none;
-}
-.home-link:hover { background: #707070; }
-@media (min-width: 1040px) { .home-link { position: fixed; bottom: 20px; left: 20px; } }
-@media (pointer: coarse) { .tool-nav a { min-height: 44px; } }
+.calculator .simulation-navigation { margin-bottom: 8px; }
 .keypad-target { outline: 2px solid #626262; outline-offset: 1px; }
 h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-spacing: -.035em; }
 .help {
@@ -84,7 +79,7 @@ h1 { margin: 0; font-size: clamp(19px, 4.4vw, 29px); font-weight: 650; letter-sp
         hsl(0 0% calc(88% - var(--contrast, 0) * 4%)));
     color: var(--ink);
     box-shadow: 0 0 0 4px #161616, inset 0 3px 9px #3f3f3f29;
-    font-family: "Cascadia Mono", "Lucida Console", monospace;
+    font-family: var(--portfolio-font);
 }
 .status-line { padding-bottom: 5px; border-bottom: 1px solid #6b6b6b59; min-height: 25px; font-size: .7rem; font-weight: 700; letter-spacing: .045em; }
 .screen button { color: var(--ink); }
@@ -209,18 +204,13 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 </style>
 </head>
-<body>
+<body class="simulation-page">
     <main class="calculator">
         <header class="heading">
             <h1>Scientific Calculator</h1>
             <button type="button" id="help" class="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
         </header>
-        <nav class="tool-nav" aria-label="Tools">
-            <a href="simulation04.html">TraceBench</a>
-            <a href="simulation05.html">PDF Combiner</a>
-            <a href="scientific-calculator.html" aria-current="page">Calculator</a>
-            <a href="rgb-color-picker.html">RGB Color Picker</a>
-        </nav>
+        <nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="calculator"></nav>
         <section class="screen" aria-label="Calculator display">
             <div class="status-line">
                 <span id="indicators">DEG</span>
@@ -252,7 +242,7 @@ footer kbd { font-size: .68rem; color: #f4f4f4; }
             </p>
         </footer>
     </main>
-    <a class="home-link" href="index.html">Back to Home</a>
+    <footer class="simulation-footer"><a class="simulation-home" href="index.html">Back to Home</a></footer>
     <script>
 const Calc = (() => {
     const fail = message => { throw new Error(message); };

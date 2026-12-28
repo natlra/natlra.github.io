@@ -3,6 +3,7 @@ body {
 }
 
 .tunnel-page {
+    width: 100%;
     max-width: 1500px;
     margin-inline: auto;
     padding: clamp(16px, 3.3vw, 48px);
@@ -12,16 +13,7 @@ body {
     margin-bottom: clamp(18px, 2.7vw, 33px);
 }
 
-.tunnel-back {
-    display: inline-block;
-    color: #bbb;
-    font-size: .85rem;
-    text-decoration-color: #777;
-}
-
-.tunnel-back:hover {
-    color: #fff;
-}
+.tunnel-footer { padding: 0 clamp(16px, 3.3vw, 48px) 16px; }
 
 .tunnel-heading h1 {
     margin: 12px 0 4px;
@@ -117,7 +109,7 @@ body {
     padding: 4px 8px;
     pointer-events: none;
     color: #ddd;
-    font: .73rem ui-monospace, Consolas, monospace;
+    font: .73rem var(--portfolio-font);
 }
 
 .tunnel-legend { left: 12px; }
@@ -147,6 +139,31 @@ body {
 }
 
 .tunnel-touch-help { display: none; }
+
+.tunnel-pressure {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+}
+
+.tunnel-pressure span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tunnel-pressure span::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pressure-color);
+}
+
+.pressure-low { --pressure-color: #52de91; }
+.pressure-mid { --pressure-color: #ffd64d; }
+.pressure-high { --pressure-color: #ff5950; }
 
 .tunnel-options {
     display: grid;
@@ -206,6 +223,20 @@ body {
 
 .tunnel-file strong { font-size: .89rem; }
 
+.tunnel-rotation {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+    margin: 12px 0 8px;
+    padding: 0;
+    border: 0;
+}
+
+.tunnel-rotation legend { margin-bottom: 4px; padding: 0; }
+.tunnel-rotation label { display: grid; gap: 3px; color: var(--muted); font-size: .83rem; }
+.tunnel-rotation input { min-width: 0; }
+
 .tunnel-file-status {
     margin: 9px 0;
     color: #eee;
@@ -230,7 +261,7 @@ body {
 
 .tunnel-slider output {
     color: #f0f0f0;
-    font: .8rem ui-monospace, Consolas, monospace;
+    font: .8rem var(--portfolio-font);
     font-variant-numeric: tabular-nums;
 }
 
@@ -247,7 +278,7 @@ body {
     display: flex;
     justify-content: space-between;
     color: #a8a8a8;
-    font: .72rem ui-monospace, Consolas, monospace;
+    font: .72rem var(--portfolio-font);
 }
 
 .tunnel-stage.is-drop-target,
@@ -289,6 +320,7 @@ body {
 
 @media (min-width: 365px) and (max-width: 475px) {
     .tunnel-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tunnel-slider:last-child { grid-column: 1 / -1; }
 }
 
 @media (pointer: coarse) {
