@@ -1,20 +1,33 @@
-import { TUNNEL } from './wind-tunnel-flow.js?v=7';
+import { TUNNEL } from './wind-tunnel-flow.js?v=8';
 
 const markerPeriod = 2.35;
 const flowStride = 5 * Float32Array.BYTES_PER_ELEMENT;
 const displayScales = [1, .84, .72];
+const roadSpacing = TUNNEL.length / 8;
 
 const meshVertex = `
     attribute vec3 aPosition;
     attribute vec3 aNormal;
+    attribute float aWheel;
     uniform mat4 uProjection;
     uniform mat3 uRotation;
     uniform float uHeightOffset;
+    uniform vec4 uWheels[4];
     varying vec3 vNormal;
     void main() {
-        vec3 position = uRotation * aPosition + vec3(0.0, uHeightOffset, 0.0);
+        vec3 position = aPosition;
+        vec3 normal = aNormal;
+        if (aWheel > 0.5) {
+            // Keep constant uniform indices for WebGL 1 mobile drivers.
+            vec4 hub = aWheel < 1.5 ? uWheels[0] : aWheel < 2.5 ? uWheels[1]
+                : aWheel < 3.5 ? uWheels[2] : uWheels[3];
+            mat2 spin = mat2(hub.z, hub.w, -hub.w, hub.z);
+            position.xy = hub.xy + spin * (position.xy - hub.xy);
+            normal.xy = spin * normal.xy;
+        }
+        position = uRotation * position + vec3(0.0, uHeightOffset, 0.0);
         gl_Position = uProjection * vec4(position, 1.0);
-        vNormal = uRotation * aNormal;
+        vNormal = uRotation * normal;
     }
 `;
 const meshFragment = `
@@ -44,7 +57,7 @@ const lineVertex = `
         gl_Position = uProjection * vec4(aPoint.xyz, 1.0);
         gl_PointSize = uSize;
         vDistance = aPoint.w;
-        // Keep the same signed scale for every camera position and both fluids.
+        // Keep the same signed scale for every camera position.
         float strength = abs(aPressure);
         vec3 average = vec3(1.0, 0.867, 0.251);
         vec3 middle = aPressure < 0.0 ? vec3(0.655, 0.937, 0.325) : vec3(1.0, 0.545, 0.149);
@@ -73,7 +86,7 @@ const lineFragment = `
         float pulse = smoothstep(0.01, 0.09, phase) * (1.0 - smoothstep(0.105, 0.135, phase));
         // Leave a continuous colored trace in disturbed regions, even between pulses.
         float trail = mix(uColor.a, uPeak, vIndicator.a);
-        float alpha = mix(trail, mix(uPulse, 0.98, vIndicator.a), pulse);
+        float alpha = mix(trail, mix(uPulse, min(0.98, 2.4 * uPulse), vIndicator.a), pulse);
         float tint = mix(min(1.0, 3.0 * vIndicator.a), 1.0, pulse);
         gl_FragColor = vec4(mix(uColor.rgb, vIndicator.rgb, tint), alpha);
     }
@@ -98,19 +111,22 @@ function tunnelGeometry() {
     const { length: l, radius: r } = TUNNEL;
     const floor = [];
     const frame = [];
-    for (let i = -8; i <= 8; i++) {
-        const x = i * l / 8;
+    // Only the crossbars translate. The rails and end frames stay fixed.
+    for (let i = -8; i < 8; i++) {
+        const x = i * roadSpacing;
         floor.push(x, -r, -r, 0, x, -r, r, 0);
     }
+    const crossbars = floor.length / 4;
     for (let i = -4; i <= 4; i++) {
         const z = i * r / 4;
         floor.push(-l, -r, z, 0, l, -r, z, 0);
     }
     for (const x of [-l, l]) {
+        frame.push(x, -r, -r, 0, x, -r, r, 0);
         frame.push(x, -r, -r, 0, x, r, -r, 0, x, r, -r, 0, x, r, r, 0, x, r, r, 0, x, -r, r, 0);
     }
     frame.push(-l, r, -r, 0, l, r, -r, 0, -l, r, r, 0, l, r, r, 0);
-    return { floor: new Float32Array(floor), frame: new Float32Array(frame) };
+    return { crossbars, floor: new Float32Array(floor), frame: new Float32Array(frame) };
 }
 
 function cameraMatrix(camera, aspect, tunnel, modelRadius, yOffset, halfSize, rotation) {
@@ -131,7 +147,7 @@ function cameraMatrix(camera, aspect, tunnel, modelRadius, yOffset, halfSize, ro
             height += halfSize[i] * Math.abs(cosE * rotation[j + 1]
                 - sinE * (sinA * rotation[j] + cosA * rotation[j + 2]));
         }
-        fit = Math.max(.82, 1.8 / aspect, 1.28 * height);
+        fit = Math.max(.69, 1.57 / aspect, 1.20 * height);
     }
     const halfY = fit / zoom;
     const halfX = halfY * aspect;
@@ -144,6 +160,20 @@ function cameraMatrix(camera, aspect, tunnel, modelRadius, yOffset, halfSize, ro
         0, -focusY * cosE / halfY, 0, 1
     ]);
     return { projection, eye, halfY };
+}
+
+// Mean density seen by a seed, relative to a uniform inlet. Concentrated
+// seeds put more foreground strands in each pixel around the vehicle.
+function inletDensity(inlets, axis) {
+    const count = inlets.length / 4;
+    if (count < 128) return 1;
+    const bins = new Uint16Array(16);
+    for (let i = axis; i < inlets.length; i += 4) {
+        const bin = Math.floor((1 + inlets[i] / TUNNEL.radius) * bins.length / 2);
+        bins[Math.max(0, Math.min(bins.length - 1, bin))]++;
+    }
+    const pairs = bins.reduce((sum, n) => sum + n * n, 0);
+    return Math.max(1, bins.length * pairs / (count * count));
 }
 
 function retainVertices(flow, range, kept, pending) {
@@ -240,6 +270,9 @@ export class WindTunnelView {
         this.lineProgram = createProgram(gl, lineVertex, lineFragment);
         this.meshPosition = gl.getAttribLocation(this.meshProgram, 'aPosition');
         this.meshNormal = gl.getAttribLocation(this.meshProgram, 'aNormal');
+        this.meshWheel = gl.getAttribLocation(this.meshProgram, 'aWheel');
+        this.wheelUniform = gl.getUniformLocation(this.meshProgram, 'uWheels[0]');
+        this.wheelTransforms = new Float32Array(16);
         this.linePoint = gl.getAttribLocation(this.lineProgram, 'aPoint');
         this.linePressure = gl.getAttribLocation(this.lineProgram, 'aPressure');
         this.mesh = this.uniforms(this.meshProgram, ['uProjection', 'uRotation', 'uEye', 'uHeightOffset', 'uOpacity']);
@@ -247,6 +280,7 @@ export class WindTunnelView {
         this.uintIndices = Boolean(gl.getExtension('OES_element_index_uint'));
         this.positionBuffer = gl.createBuffer();
         this.normalBuffer = gl.createBuffer();
+        this.wheelBuffer = gl.createBuffer();
         this.flowBuffer = gl.createBuffer();
         this.flowIndexBuffer = gl.createBuffer();
         this.inletBuffer = gl.createBuffer();
@@ -259,7 +293,8 @@ export class WindTunnelView {
         this.displayLevel = 0;
         this.frameCountForDetail = 0;
         this.frameTimeForDetail = 0;
-        const { floor, frame } = tunnelGeometry();
+        const { floor, frame, crossbars } = tunnelGeometry();
+        this.crossbars = crossbars;
         this.floorCount = floor.length / 4;
         this.frameCount = frame.length / 4;
         this.upload(this.floorBuffer, floor);
@@ -283,6 +318,8 @@ export class WindTunnelView {
     setMesh(mesh) {
         this.upload(this.positionBuffer, mesh.positions);
         this.upload(this.normalBuffer, mesh.normals);
+        this.wheels = mesh.vertexWheel && mesh.wheels?.length === 4 ? mesh.wheels : null;
+        if (this.wheels) this.upload(this.wheelBuffer, mesh.vertexWheel);
         this.meshVertices = mesh.positions.length / 3;
         this.modelRadius = mesh.radius;
         this.halfSize = mesh.halfSize;
@@ -292,6 +329,8 @@ export class WindTunnelView {
         this.flowBatches = [];
         this.inlets = flow ? flow.inlets.length / 4 : 0;
         if (!flow) return;
+        this.inletDensityY = inletDensity(flow.inlets, 1);
+        this.inletDensityZ = inletDensity(flow.inlets, 2);
         const gl = this.gl;
         const { vertices, indices, batches, wide } = packStreamlines(flow, this.uintIndices);
         this.flowBatches = batches;
@@ -335,7 +374,7 @@ export class WindTunnelView {
         return ratio * Math.max(displayScales[this.displayLevel], Math.min(1, .68 / zoom));
     }
 
-    drawMesh(projection, eye, rotation, yOffset, opacity) {
+    drawMesh(projection, eye, rotation, yOffset, opacity, roadTravel) {
         const gl = this.gl;
         gl.useProgram(this.meshProgram);
         gl.uniformMatrix4fv(this.mesh.uProjection, false, projection);
@@ -345,12 +384,29 @@ export class WindTunnelView {
         gl.uniform1f(this.mesh.uOpacity, opacity);
         this.attribute(this.meshPosition, this.positionBuffer, 3);
         this.attribute(this.meshNormal, this.normalBuffer, 3);
+        if (this.wheels && roadTravel) {
+            for (let i = 0; i < this.wheels.length; i++) {
+                const { x, y, radius } = this.wheels[i];
+                // Positive rotation about +Z moves the tire contact along +X.
+                const angle = roadTravel / radius;
+                this.wheelTransforms[4 * i] = x;
+                this.wheelTransforms[4 * i + 1] = y;
+                this.wheelTransforms[4 * i + 2] = Math.cos(angle);
+                this.wheelTransforms[4 * i + 3] = Math.sin(angle);
+            }
+            gl.uniform4fv(this.wheelUniform, this.wheelTransforms);
+            this.attribute(this.meshWheel, this.wheelBuffer, 1);
+        } else {
+            gl.disableVertexAttribArray(this.meshWheel);
+            gl.vertexAttrib1f(this.meshWheel, 0);
+        }
         gl.drawArrays(gl.TRIANGLES, 0, this.meshVertices);
         gl.disableVertexAttribArray(this.meshPosition);
         gl.disableVertexAttribArray(this.meshNormal);
+        gl.disableVertexAttribArray(this.meshWheel);
     }
 
-    render(camera, { tunnel, rotation, phase, speed, moving, yOffset = 0 }) {
+    render(camera, { tunnel, rotation, phase, speed, moving, yOffset = 0, roadTravel = 0 }) {
         const { gl, canvas } = this;
         const ratio = this.drawingRatio(tunnel, moving, camera.zoom);
         const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -363,12 +419,12 @@ export class WindTunnelView {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         const { projection, eye, halfY } = cameraMatrix(camera, width / height, tunnel,
             this.modelRadius, yOffset, this.halfSize, rotation);
-        this.drawMesh(projection, eye, rotation, tunnel ? yOffset : 0, 1);
+        const travel = tunnel && this.wheels ? roadTravel : 0;
+        this.drawMesh(projection, eye, rotation, tunnel ? yOffset : 0, 1, travel);
         if (!tunnel) return;
 
         gl.useProgram(this.lineProgram);
         gl.depthMask(false);
-        gl.uniformMatrix4fv(this.line.uProjection, false, projection);
         gl.uniform1f(this.line.uSize, 1);
         gl.uniform1f(this.line.uDot, 0);
         gl.uniform1f(this.line.uPulse, 0);
@@ -376,7 +432,13 @@ export class WindTunnelView {
         gl.vertexAttrib1f(this.linePressure, 0);
         gl.uniform4f(this.line.uColor, .54, .54, .54, .24);
         this.attribute(this.linePoint, this.floorBuffer, 4);
-        gl.drawArrays(gl.LINES, 0, this.floorCount);
+        const roadProjection = projection.slice();
+        const shift = travel % roadSpacing;
+        for (let i = 0; i < 3; i++) roadProjection[12 + i] += projection[i] * shift;
+        gl.uniformMatrix4fv(this.line.uProjection, false, roadProjection);
+        gl.drawArrays(gl.LINES, 0, this.crossbars);
+        gl.uniformMatrix4fv(this.line.uProjection, false, projection);
+        gl.drawArrays(gl.LINES, this.crossbars, this.floorCount - this.crossbars);
         gl.uniform4f(this.line.uColor, .59, .59, .59, .36);
         this.attribute(this.linePoint, this.frameBuffer, 4);
         gl.drawArrays(gl.LINES, 0, this.frameCount);
@@ -385,13 +447,14 @@ export class WindTunnelView {
             const density = Math.max(1, this.inlets / 28);
             // Use the projected tunnel height in drawing-buffer pixels. Pull back
             // the neutral layers as more paths share a pixel, preserving the peaks.
-            const overlap = Math.max(1, this.inlets * halfY / (height * TUNNEL.radius));
+            const concentration = this.inletDensityY * (1 - eye[1] ** 2) + this.inletDensityZ * eye[1] ** 2;
+            const overlap = Math.max(1, concentration * this.inlets * halfY / (height * TUNNEL.radius));
             const lineAlpha = Math.min(.48 / density ** .48, .14 / overlap ** .95 + .32 / density);
             const tracerAlpha = .96 / overlap ** .76;
             gl.uniform4f(this.line.uColor, .72, .72, .72, lineAlpha * (speed > 0 ? 1 : .45));
             gl.uniform1f(this.line.uPhase, phase);
             gl.uniform1f(this.line.uPulse, speed > 0 ? tracerAlpha : 0);
-            gl.uniform1f(this.line.uPeak, .48 / overlap ** .48);
+            gl.uniform1f(this.line.uPeak, .48 / overlap ** .84);
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.flowIndexBuffer);
             for (const { base, start, count } of this.flowBatches) {
                 this.attribute(this.linePoint, this.flowBuffer, 4, flowStride, base * flowStride);
@@ -403,13 +466,13 @@ export class WindTunnelView {
             gl.uniform1f(this.line.uPulse, 0);
             gl.uniform1f(this.line.uDot, 1);
             gl.uniform1f(this.line.uSize, Math.max(1.6, 4.3 / density ** .25) * ratio);
-            gl.uniform4f(this.line.uColor, .89, .89, .89, (speed > 0 ? .92 : .49) / density ** .45);
+            gl.uniform4f(this.line.uColor, .89, .89, .89, (speed > 0 ? .92 : .49) / (density ** .45 * concentration));
             gl.drawArrays(gl.POINTS, 0, this.inlets);
             // Blend back just the visible mesh surface so foreground traces
             // cannot obscure the model as they pile up in the same pixels.
             if (overlap > 1) {
                 gl.depthFunc(gl.EQUAL);
-                this.drawMesh(projection, eye, rotation, yOffset, Math.min(.86, 1 - 1 / Math.sqrt(overlap)));
+                this.drawMesh(projection, eye, rotation, yOffset, Math.min(.86, 1 - 1 / Math.sqrt(overlap)), travel);
                 gl.depthFunc(gl.LESS);
             }
         }

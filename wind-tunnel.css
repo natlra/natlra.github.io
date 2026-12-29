@@ -301,6 +301,31 @@ body {
 .tunnel-note { margin: 8px 0 0; }
 .tunnel-disclosure { margin: 0; padding: 0 12px 12px; }
 
+.flow-switches {
+    border-top: 1px solid var(--line);
+    margin-top: 12px;
+    padding-top: 6px;
+    font-size: .9rem;
+}
+.flow-switches label {
+    display: flex;
+    min-height: 34px;
+    gap: 9px;
+    align-items: center;
+    cursor: pointer;
+}
+.flow-switches input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    accent-color: #eee;
+    cursor: pointer;
+}
+.flow-switches label:has(:disabled) { color: var(--muted); cursor: default; }
+#road-state { margin: 0 0 3px 25px; }
+@media (pointer: coarse) { .flow-switches label { min-height: 44px; } }
+
 .tunnel-conditions {
     margin: 14px 0 0;
     padding-top: 12px;

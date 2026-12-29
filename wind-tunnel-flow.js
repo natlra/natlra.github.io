@@ -1,32 +1,23 @@
+import { inletSeeds } from './wind-tunnel-seeds.js?v=1';
+
 export const STREAMLINES = { min: 10, max: 4096, initial: 4096 };
 export const TUNNEL = { length: 4.48, radius: 1.96 };
 // Relative wind in standard sea-level air at 15 °C. Keep full precision in SI.
 const mph = 65;
 export const AIR = { mph, speed: mph * 0.44704, density: 1.225, dynamicViscosity: 1.789e-5 };
 
-// Cross-stream cell faces, including the road, lie on the rendered tunnel walls.
-const grid = [97, 42, 42];
+// Extend the side and top boundaries beyond the visible test section to
+// reduce confinement. The physical floor stays at the rendered road.
+const grid = [97, 48, 64];
 const [nx, ny, nz] = grid;
 const cell = 2 * TUNNEL.length / (nx - 1);
 const plane = nx * ny;
 const cells = plane * nz;
 const midpoint = grid.map(size => (size - 1) / 2);
+midpoint[1] = TUNNEL.radius / cell - .5;
 const samples = 145;
 const firstX = -4.38;
 const segment = .078;
-function inletSeeds(count) {
-    const seeds = [];
-    const rows = Math.round(Math.sqrt(count * .8));
-    for (let row = 0; row < rows; row++) {
-        const columns = Math.floor(count / rows) + Number(row < count % rows);
-        const y = TUNNEL.radius * .96 * (2 * (row + .5) / rows - 1) + .002;
-        for (let col = 0; col < columns; col++) {
-            const z = TUNNEL.radius * .96 * (2 * (col + .5) / columns - 1) - .003;
-            seeds.push([firstX, y, z, 0]);
-        }
-    }
-    return seeds;
-}
 
 export function modelRotation(x, y, z) {
     const [rx, ry, rz] = [x, y, z].map(degrees => degrees * Math.PI / 180);
@@ -162,7 +153,7 @@ function voxelize(positions, grid, cell, midpoint, rayScale = 1) {
 // form a union, so overlapping parts count only once in the reference area.
 function projectedArea(points, min, max) {
     const n = 1024, spacing = Math.max(max[1] - min[1], max[2] - min[2]) / n;
-    if (!(spacing > 0)) return 0;
+    if (!(spacing > 0)) return { projected: 0 };
     const pixels = new Uint8Array(n * n);
     const y = new Float64Array(3), z = new Float64Array(3);
     for (let i = 0; i < points.length; i += 9) {
@@ -184,7 +175,7 @@ function projectedArea(points, min, max) {
     }
     let count = 0;
     for (const value of pixels) count += value;
-    return count * spacing ** 2;
+    return { projected: count * spacing ** 2, silhouette: { pixels, n, spacing, y: min[1], z: min[2] } };
 }
 
 function geometry(positions, rotation, yOffset) {
@@ -203,7 +194,7 @@ function geometry(positions, rotation, yOffset) {
     const az = new Float32Array(cells).fill(1);
     const solid = new Uint8Array(cells);
     if (!points.length) return { ax, ay, az, solid, projected: 0 };
-    const projected = projectedArea(points, min, max);
+    const { projected, silhouette } = projectedArea(points, min, max);
     // Refine only the model bounds. Cap scratch space for large rotated
     // objects on mobile, keeping an even sampling count for half cells.
     const first = min.map((v, a) => Math.floor(v / cell + midpoint[a] + .5) - 1);
@@ -261,11 +252,11 @@ function geometry(positions, rotation, yOffset) {
         ax[i] = ax[i - 1] = az[i] = az[i - plane] = ay[i] = 0;
         if (y) ay[i - nx] = 0;
     }
-    return { ax, ay, az, solid, projected };
+    return { ax, ay, az, solid, projected, silhouette };
 }
 
-export function buildField(positions, rotation, yOffset, metersPerUnit, referenceLength) {
-    const { ax, ay, az, solid, projected } = geometry(positions, rotation, yOffset);
+export function buildField(positions, rotation, yOffset, metersPerUnit, referenceLength, options = {}) {
+    const { ax, ay, az, solid, projected, silhouette } = geometry(positions, rotation, yOffset);
     const neighbors = new Uint16Array(cells);
     const invCount = new Float32Array(cells);
     const active = new Int32Array(cells);
@@ -286,7 +277,7 @@ export function buildField(positions, rotation, yOffset, metersPerUnit, referenc
                 || (zp < 1 && z < nz - 1) || (zm < 1 && z))) {
                 mask |= 256;
                 const area = Math.hypot(dx, dy, dz);
-                if (area) walls.push({ i, ax: dx, ay: dy, az: dz, area });
+                if (area) walls.push({ i, ax: dx, ay: dy, az: dz, area, vx: 0, vy: 0 });
             }
             neighbors[i] = mask;
             invCount[i] = 1 / weight;
@@ -295,7 +286,10 @@ export function buildField(positions, rotation, yOffset, metersPerUnit, referenc
     }
     const opening = new Float64Array(nx);
     for (let i = 0; i < cells; i++) opening[i % nx] += ax[i];
+    const { rolling, road = false, turbulence = true } = options;
+    if (rolling) wheelVelocities(walls, positions, yOffset, rolling);
     return { solid, ax, ay, az, opening, neighbors, invCount, active: active.subarray(0, fluidCount), walls,
+        silhouette, road, turbulence,
         area: projected * metersPerUnit ** 2, cellMeters: cell * metersPerUnit, referenceLength };
 }
 
@@ -405,12 +399,69 @@ function wallFriction(speed, nu) {
     return (2 * nu * yPlus) ** 2 / speed;
 }
 
+// Area-weight the actual mesh triangles onto the solver's wall samples.
+// In the car frame +X is downstream. With omega = U/R about the Z axle,
+// the lower tread moves with the road, the upper tread moves against it.
+// Speeds here are divided by inlet speed. Only the tangential component
+// acts through wall stress, as the wheel envelope stays fixed in the solve.
+function wheelVelocities(walls, points, yOffset, { wheels, vertexWheel }) {
+    const samples = new Map(walls.map(wall => [wall.i, { wall, weight: 0 }]));
+    for (let i = 0; i < points.length; i += 9) {
+        const wheel = wheels[vertexWheel[i / 3] - 1];
+        const ax = points[i + 3] - points[i], ay = points[i + 4] - points[i + 1], az = points[i + 5] - points[i + 2];
+        const bx = points[i + 6] - points[i], by = points[i + 7] - points[i + 1], bz = points[i + 8] - points[i + 2];
+        const area = .5 * Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+        // Three symmetric quadrature points, including stationary body
+        // triangles where the wheel and wheel arch share one cell.
+        for (let corner = 0; corner < 3; corner++) {
+            const a = corner === 1 ? 2 / 3 : 1 / 6, b = corner === 2 ? 2 / 3 : 1 / 6;
+            const x = points[i] + a * ax + b * bx;
+            const y = points[i + 1] + a * ay + b * by;
+            const z = points[i + 2] + a * az + b * bz;
+            const gx = x / cell + midpoint[0], gy = (y + yOffset) / cell + midpoint[1], gz = z / cell + midpoint[2];
+            for (let dz = 0; dz <= 1; dz++) for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
+                const ix = Math.floor(gx) + dx, iy = Math.floor(gy) + dy, iz = Math.floor(gz) + dz;
+                if (iy < 0 || iy >= ny) continue;
+                const sample = samples.get(ix + iy * nx + iz * plane);
+                if (!sample) continue;
+                const weight = area * (1 - Math.abs(gx - ix)) * (1 - Math.abs(gy - iy)) * (1 - Math.abs(gz - iz));
+                sample.weight += weight;
+                if (wheel) {
+                    sample.wall.vx -= weight * (y - wheel.y) / wheel.radius;
+                    sample.wall.vy += weight * (x - wheel.x) / wheel.radius;
+                }
+            }
+        }
+    }
+    for (const { wall, weight } of samples.values()) {
+        if (!weight) continue;
+        wall.vx /= weight;
+        wall.vy /= weight;
+    }
+}
+
+// The impermeable floor moves with the freestream in the car frame.
+// Use the same wall law as the body. Never add belt shear to vehicle drag.
+function roadStress(field, u, w, uNext, wNext, nu, dt) {
+    for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
+        const i = z * plane + x, mask = field.neighbors[i];
+        if (!mask || field.solid[i]) continue;
+        const dx = .5 * (u[i] + incomingX(mask, u, i)) - 1;
+        const dz = .5 * (w[i] + (z ? w[i - plane] : 0));
+        const stress = .5 * dt * wallFriction(Math.hypot(dx, dz), nu);
+        if (mask & 1) uNext[i] -= stress * dx;
+        if (mask & 2) uNext[i - 1] -= stress * dx;
+        if (mask & 16) wNext[i] -= stress * dz;
+        if (mask & 32) wNext[i - plane] -= stress * dz;
+    }
+}
+
 function wallStress(field, u, v, w, uNext, vNext, wNext, nu, dt) {
     let drag = 0;
-    for (const { i, ax, ay, az, area } of field.walls) {
+    for (const { i, ax, ay, az, area, vx, vy } of field.walls) {
         const mask = field.neighbors[i];
-        const x = .5 * (u[i] + incomingX(mask, u, i));
-        const y = .5 * (v[i] + (mask & 8 ? v[i - nx] : 0));
+        const x = .5 * (u[i] + incomingX(mask, u, i)) - vx;
+        const y = .5 * (v[i] + (mask & 8 ? v[i - nx] : 0)) - vy;
         const z = .5 * (w[i] + (mask & 32 ? w[i - plane] : 0));
         const dot = (ax * x + ay * y + az * z) / (area * area);
         const tx = x - dot * ax, ty = y - dot * ay, tz = z - dot * az;
@@ -442,13 +493,74 @@ function laplacian(component, i, mask, inletValue) {
         - 6 * here;
 }
 
-function solveFlow(field, progress) {
+// Vreman (2004), isotropic filter of one cell in solver units. The sum
+// of the squares of the 2x2 minors gives B_beta without cancellation.
+// Uniform flow and pure parallel shear generate no eddy viscosity.
+function eddyViscosity(neighbors, active, u, v, w, eddy, dt) {
+    for (let a = 0; a < active.length; a++) {
+        const i = active[a];
+        if (neighbors[i] !== 63) continue; // wall shear is modeled separately
+        const ux = u[i] - u[i - 1], vy = v[i] - v[i - nx], wz = w[i] - w[i - plane];
+        const uy = .25 * (u[i + nx] + u[i + nx - 1] - u[i - nx] - u[i - nx - 1]);
+        const uz = .25 * (u[i + plane] + u[i + plane - 1] - u[i - plane] - u[i - plane - 1]);
+        const vx = .25 * (v[i + 1] + v[i + 1 - nx] - v[i - 1] - v[i - 1 - nx]);
+        const vz = .25 * (v[i + plane] + v[i + plane - nx] - v[i - plane] - v[i - plane - nx]);
+        const wx = .25 * (w[i + 1] + w[i + 1 - plane] - w[i - 1] - w[i - 1 - plane]);
+        const wy = .25 * (w[i + nx] + w[i + nx - plane] - w[i - nx] - w[i - nx - plane]);
+        const norm = ux*ux + uy*uy + uz*uz + vx*vx + vy*vy + vz*vz + wx*wx + wy*wy + wz*wz;
+        const minors = (ux*vy - uy*vx)**2 + (ux*vz - uz*vx)**2 + (uy*vz - uz*vy)**2
+            + (ux*wy - uy*wx)**2 + (ux*wz - uz*wx)**2 + (uy*wz - uz*wy)**2
+            + (vx*wy - vy*wx)**2 + (vx*wz - vz*wx)**2 + (vy*wz - vz*wy)**2;
+        // The conventional coefficient 0.072 multiplies a local gradient,
+        // independent of the vehicle. Limit explicit diffusion for stability.
+        eddy[i] = norm > 0 ? Math.min(.06, dt * .072 * Math.sqrt(minors / norm)) : 0;
+    }
+}
+
+// Apply the divergence of the symmetric turbulent stress on the staggered
+// grid. Each transfer adds and removes equal momentum at adjoining faces.
+function mixMomentum(field, u, v, w, un, vn, wn, eddy, dt, refresh) {
+    const { neighbors, active } = field;
+    if (refresh) eddyViscosity(neighbors, active, u, v, w, eddy, dt);
+    for (let a = 0; a < active.length; a++) {
+        const i = active[a];
+        const mask = neighbors[i];
+        const d = 2 * eddy[i];
+        if (d) {
+            const xx = d * (u[i] - u[i - 1]);
+            const yy = d * (v[i] - v[i - nx]);
+            const zz = d * (w[i] - w[i - plane]);
+            un[i] -= xx; un[i - 1] += xx;
+            vn[i] -= yy; vn[i - nx] += yy;
+            wn[i] -= zz; wn[i - plane] += zz;
+        }
+        const x = i + 1, y = i + nx, z = i + plane;
+        if ((mask & 5) === 5 && (neighbors[x] & 4) && (neighbors[y] & 1)) {
+            const xy = .25 * (eddy[i] + eddy[x] + eddy[y] + eddy[y + 1]) * (u[y] - u[i] + v[x] - v[i]);
+            un[i] += xy; un[y] -= xy;
+            vn[i] += xy; vn[x] -= xy;
+        }
+        if ((mask & 17) === 17 && (neighbors[x] & 16) && (neighbors[z] & 1)) {
+            const xz = .25 * (eddy[i] + eddy[x] + eddy[z] + eddy[z + 1]) * (u[z] - u[i] + w[x] - w[i]);
+            un[i] += xz; un[z] -= xz;
+            wn[i] += xz; wn[x] -= xz;
+        }
+        if ((mask & 20) === 20 && (neighbors[y] & 16) && (neighbors[z] & 4)) {
+            const yz = .25 * (eddy[i] + eddy[y] + eddy[z] + eddy[z + nx]) * (v[z] - v[i] + w[y] - w[i]);
+            vn[i] += yz; vn[z] -= yz;
+            wn[i] += yz; wn[y] -= yz;
+        }
+    }
+}
+
+function solveFlow(field, progress, preview) {
     const { active, neighbors, walls, cellMeters, referenceLength, area } = field;
     let u = new Float32Array(cells), v = new Float32Array(cells), w = new Float32Array(cells);
     let uNext = new Float32Array(cells), vNext = new Float32Array(cells), wNext = new Float32Array(cells);
     const pressure = new Float32Array(cells), divergence = new Float32Array(cells);
     const axial = new Float32Array(cells), vertical = new Float32Array(cells), lateral = new Float32Array(cells);
     const meanPressure = new Float32Array(cells);
+    const eddy = field.turbulence ? new Float32Array(cells) : null;
 
     // Normalize speed by the freestream and distance by cell width. Initialize
     // a divergence-free flow with a uniform inlet and an open pressure outlet.
@@ -493,21 +605,34 @@ function solveFlow(field, progress) {
                 wNext[i] = advected + diffusion * laplacian(w, i, mask, 0);
             }
         }
+        // Reuse the local viscosity for a second step, but always recompute
+        // the stress with the latest velocities.
+        if (eddy) mixMomentum(field, u, v, w, uNext, vNext, wNext, eddy, dt, time % 2 === 0);
+        if (field.road) roadStress(field, u, w, uNext, wNext, nu, dt);
         const friction = wallStress(field, u, v, w, uNext, vNext, wNext, nu, dt);
         const averaging = time >= steps - averageSteps;
-        project(field, uNext, vNext, wNext, divergence, pressure, averaging ? 24 : 10);
+        project(field, uNext, vNext, wNext, divergence, pressure, averaging ? 16 : 6);
         [u, uNext] = [uNext, u];
         [v, vNext] = [vNext, v];
         [w, wNext] = [wNext, w];
         if (time % 4 === 3) progress?.(10 + Math.round(85 * (time + 1) / steps));
-        if (averaging) {
-            shear += friction / averageSteps;
+        // Render an early snapshot while the wake develops. It never enters
+        // the final averaging interval or supplies numerical readouts.
+        const snapshot = time === 11 && preview;
+        if (averaging || snapshot) {
+            const divisor = averaging ? averageSteps : 1;
+            if (averaging) shear += friction / averageSteps;
             for (const i of active) {
                 const mask = neighbors[i];
-                axial[i] += .5 * (u[i] + incomingX(mask, u, i)) / averageSteps;
-                vertical[i] += .5 * (v[i] + (mask & 8 ? v[i - nx] : 0)) / averageSteps;
-                lateral[i] += .5 * (w[i] + (mask & 32 ? w[i - plane] : 0)) / averageSteps;
-                meanPressure[i] += pressure[i] / (dt * averageSteps);
+                axial[i] += .5 * (u[i] + incomingX(mask, u, i)) / divisor;
+                vertical[i] += .5 * (v[i] + (mask & 8 ? v[i - nx] : 0)) / divisor;
+                lateral[i] += .5 * (w[i] + (mask & 32 ? w[i - plane] : 0)) / divisor;
+                meanPressure[i] += pressure[i] / (dt * divisor);
+            }
+            if (snapshot) {
+                relativePressure(field, meanPressure, meanPressure);
+                preview({ axial, vertical, lateral, pressure: meanPressure });
+                for (const buffer of [axial, vertical, lateral, meanPressure]) buffer.fill(0);
             }
         }
     }
@@ -534,6 +659,12 @@ function solveFlow(field, progress) {
     };
     if (!Number.isFinite(peakSquared) || !Number.isFinite(force)) throw new Error('Unstable field');
 
+    relativePressure(field, meanPressure, pressure);
+    return { axial, vertical, lateral, pressure, results };
+}
+
+function relativePressure(field, meanPressure, pressure) {
+    const { active } = field;
     // Reference pressure to the mean at each station to isolate the local disturbance
     // from the tunnel's overall pressure drop.
     const reference = new Float64Array(nx);
@@ -546,7 +677,6 @@ function solveFlow(field, progress) {
     }
     for (let x = 0; x < nx; x++) if (planeFluid[x]) reference[x] /= planeFluid[x];
     for (const i of active) pressure[i] = 2 * (meanPressure[i] - reference[i % nx]);
-    return { axial, vertical, lateral, pressure, results };
 }
 
 function occupied(solid, x, y, z) {
@@ -587,10 +717,15 @@ function flowAt(solution, x, y, z, vector) {
     return Math.sqrt(vector[0] ** 2 + vector[1] ** 2 + vector[2] ** 2);
 }
 
-export function traceStreamlines(field, count = STREAMLINES.initial, progress) {
+export function traceStreamlines(field, count = STREAMLINES.initial, progress, preview) {
     // Streamline count only changes the visualization, never the solution.
-    const solution = field.solution ??= solveFlow(field, progress);
-    const seeds = inletSeeds(clamp(Math.round(count), STREAMLINES.min, STREAMLINES.max));
+    field.solution ??= solveFlow(field, progress, preview && (initial => preview(tracePaths(field, initial, count))));
+    return tracePaths(field, field.solution, count);
+}
+
+function tracePaths(field, solution, count) {
+    const seeds = inletSeeds(clamp(Math.round(count), STREAMLINES.min, STREAMLINES.max),
+        firstX, TUNNEL.radius, field.silhouette);
     const points = new Float32Array(seeds.length * samples * 4);
     const pressure = new Float32Array(seeds.length * samples);
     const ranges = [];

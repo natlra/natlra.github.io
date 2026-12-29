@@ -1,6 +1,7 @@
 import { loadMesh } from './wind-tunnel-mesh.js?v=7';
-import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=7';
-import { WindTunnelView } from './wind-tunnel-view.js?v=7';
+import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=8';
+import { WindTunnelView } from './wind-tunnel-view.js?v=8';
+import { detectWheels } from './wind-tunnel-wheels.js?v=1';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -12,6 +13,8 @@ const countInput = byId('streamline-count');
 const rotationInputs = ['rotation-x', 'rotation-y', 'rotation-z'].map(byId);
 const rotationSliders = ['rotation-x-slider', 'rotation-y-slider', 'rotation-z-slider'].map(byId);
 const pauseButton = byId('pause-flow');
+const roadToggle = byId('rolling-road');
+const turbulenceToggle = byId('turbulence');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const number = new Intl.NumberFormat();
 const defaultCamera = { azimuth: .22, elevation: .29, zoom: 1 };
@@ -27,6 +30,7 @@ let yOffset = 0;
 let geometryRevision = 0;
 let paused = motionPreference.matches;
 let phase = 0;
+let roadTravel = 0;
 let flow;
 let view;
 let frame = 0;
@@ -58,9 +62,13 @@ function draw(time) {
     const speed = AIR.speed;
     const moving = tunnel && flow && !paused;
     // Slow the animation to keep individual tracers visible at full density.
-    if (moving && lastTime) phase = (phase + Math.min(.15, (time - lastTime) / 1000) * speed * .045) % 2.35;
+    if (moving && lastTime) {
+        const distance = Math.min(.15, (time - lastTime) / 1000) * speed * .045;
+        phase = (phase + distance) % 2.35;
+        if (roadToggle.checked && !roadToggle.disabled) roadTravel += distance;
+    }
     lastTime = moving ? time : 0;
-    view.render(camera, { tunnel, rotation, yOffset, phase, speed, moving });
+    view.render(camera, { tunnel, rotation, yOffset, phase, speed, moving, roadTravel });
     if (moving) scheduleDraw();
     else if (!finalFrame) {
         // WebKit can present the previous WebGL buffer when animation stops.
@@ -72,12 +80,13 @@ function draw(time) {
 
 function updateState() {
     state.hidden = !tunnel || !view || !mesh;
-    progress.hidden = state.hidden || Boolean(flow || flowError);
+    progress.hidden = state.hidden || Boolean(flow?.results || flowError);
     byId('flow-legend').hidden = !tunnel || !view || !flow;
     byId('pressure-legend').hidden = !tunnel || !view || !flow;
     if (flow) byId('stream-count').textContent = `${AIR.mph} mph · ${number.format(flow.ranges.length)} streamlines`;
     let text = '';
     if (flowError) text = flowError;
+    else if (flow && !flow.results) text = 'Preview · Solving…';
     else if (!flow || pending || busy) text = 'Solving flow…';
     else if (paused) text = 'Paused';
     if (state.textContent !== text) state.textContent = text;
@@ -112,11 +121,23 @@ function floorOffset() {
     return -TUNNEL.radius - bottom;
 }
 
+function updateRoad() {
+    const available = mesh?.wheels?.length === 4;
+    byId('road-options').hidden = !available;
+    roadToggle.disabled = !available || !angles.every(angle => angle % 360 === 0);
+    if (!available) return;
+    const radius = mesh.wheels[0].radius * mesh.metersPerUnit;
+    const rpm = Math.round(60 * AIR.speed / (2 * Math.PI * radius));
+    byId('road-state').textContent = roadToggle.disabled ? 'Reset rotation to use the rolling road.'
+        : roadToggle.checked ? `Belt ${AIR.speed.toFixed(1)} m/s · Wheels ${rpm} rpm` : 'Fixed wheels · Slip floor';
+}
+
 function requestFlow(clear = false, rotating = false) {
     clearTimeout(rotationTimer);
     flowError = '';
     if (clear) {
         geometryRevision++;
+        updateRoad();
         yOffset = floorOffset();
         if (busy) {
             worker.terminate();
@@ -131,6 +152,7 @@ function requestFlow(clear = false, rotating = false) {
         showResults(null);
         view?.setFlow(null);
         phase = 0;
+        roadTravel = 0;
         flowId++;
         pending = null;
     }
@@ -140,7 +162,9 @@ function requestFlow(clear = false, rotating = false) {
             geometryRevision,
             rotation,
             yOffset,
-            unrotated: angles.every(angle => angle === 0),
+            unrotated: angles.every(angle => angle % 360 === 0),
+            road: roadToggle.checked && !roadToggle.disabled,
+            turbulence: turbulenceToggle.checked,
             metersPerUnit: mesh.metersPerUnit,
             referenceLength: mesh.referenceLength,
             count: countInput.valueAsNumber
@@ -157,6 +181,9 @@ function queueFlow() {
 }
 
 function workerFailed() {
+    flow = null;
+    view?.setFlow(null);
+    scheduleDraw();
     worker?.terminate();
     worker = null;
     workerMesh = null;
@@ -172,7 +199,7 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js?v=7', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=8', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
             worker.addEventListener('message', ({ data, target }) => {
                 if (target !== worker) return;
@@ -180,9 +207,20 @@ function sendFlow() {
                     progress.value = data.progress;
                     return;
                 }
+                if (data.preview) {
+                    if (data.id === flowId) {
+                        flow = data.preview;
+                        view?.setFlow(flow);
+                        updateState();
+                        scheduleDraw();
+                    }
+                    return;
+                }
                 busy = false;
                 if (data.id === flowId) {
                     if (data.error) {
+                        flow = null;
+                        view?.setFlow(null);
                         flowError = 'Flow unavailable';
                         showResults(null);
                     } else {
@@ -197,7 +235,8 @@ function sendFlow() {
             });
         }
         const positions = mesh !== workerMesh ? mesh.positions : null;
-        worker.postMessage({ ...pending, positions });
+        const wheelSet = positions && mesh.wheels ? { wheels: mesh.wheels, vertexWheel: mesh.vertexWheel } : null;
+        worker.postMessage({ ...pending, positions, wheelSet });
         workerMesh = mesh;
         pending = null;
         busy = true;
@@ -290,7 +329,7 @@ function openSample() {
             const model = await loadMesh(new File([await response.blob()], 'Infiniti G35.stl'));
             // Use the full-size coupe length instead of the miniature STL's print scale.
             const referenceLength = 4.63;
-            sampleMesh = { ...model, name: 'Infiniti G35', format: 'Built-in STL sample',
+            sampleMesh = { ...model, ...detectWheels(model.positions), name: 'Infiniti G35', format: 'Built-in STL sample',
                 metersPerUnit: model.metersPerUnit * referenceLength / model.referenceLength, referenceLength };
         }
         return sampleMesh;
@@ -430,6 +469,9 @@ byId('reset-rotation').addEventListener('click', () => {
 byId('reset-view').addEventListener('click', resetView);
 byId('wind-mode').addEventListener('click', () => setMode(true));
 byId('model-mode').addEventListener('click', () => setMode(false));
+for (const control of [roadToggle, turbulenceToggle]) {
+    control.addEventListener('change', () => requestFlow(true));
+}
 countInput.addEventListener('input', () => {
     syncStreamlines();
     requestFlow();
