@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="portfolio-base.css">
     <script src="simulation-navigation.js?v=2" defer></script>
     <link rel="stylesheet" href="toolkit.css?v=4">
-    <link rel="stylesheet" href="wind-tunnel.css?v=5">
-    <script type="module" src="wind-tunnel.js?v=7"></script>
+    <link rel="stylesheet" href="wind-tunnel.css?v=6">
+    <script type="module" src="wind-tunnel.js?v=8"></script>
 </head>
 <body class="simulation-page">
     <main class="tunnel-page">
@@ -30,12 +30,19 @@
                     </div>
                     <button id="reset-view" type="button">Reset view</button>
                 </div>
+                <dl id="flow-results" aria-label="Estimated aerodynamic results" aria-live="polite" aria-atomic="true" aria-busy="true">
+                    <div><dt>Max Local Velocity</dt><dd><span id="max-velocity">—</span> <small>m/s</small></dd></div>
+                    <div><dt>Drag Coefficient (Cd)</dt><dd id="drag-coefficient">—</dd></div>
+                    <div><dt>Reynolds Number</dt><dd id="reynolds-number">—</dd></div>
+                    <div><dt>Stagnation Pressure</dt><dd><span id="stagnation-pressure">—</span> <small>Pa</small></dd></div>
+                </dl>
                 <div id="viewport" class="tunnel-stage">
                     <canvas id="tunnel-canvas" tabindex="0" role="group" aria-label="Interactive 3D model" aria-describedby="orbit-help"></canvas>
                     <div id="flow-legend" class="tunnel-legend" hidden>
                         <span class="tunnel-flow-mark" aria-hidden="true"></span><span id="stream-count"></span>
                     </div>
                     <div id="flow-state" class="tunnel-state" aria-live="polite">Calculating flow…</div>
+                    <progress id="solve-progress" aria-label="Computing flow" max="100" value="0" hidden></progress>
                     <p id="viewport-message" class="tunnel-message" role="status" hidden></p>
                 </div>
                 <div class="tunnel-help">
@@ -50,7 +57,7 @@
                         </div>
                     </div>
                 </div>
-                <p id="flow-disclosure" class="tunnel-disclosure">The browser solver estimates <span id="fluid-flow">airflow</span> on a coarse 3D grid. Pressure colors show how local pressure differs from the average at that cross-section.</p>
+                <p id="flow-disclosure" class="tunnel-disclosure">The browser solver estimates airflow and drag on a coarse 3D grid. Colors compare local pressure with the average at each cross-section.</p>
             </section>
 
             <aside class="tunnel-options" aria-label="Model and flow controls">
@@ -59,30 +66,22 @@
                         <h2 id="flow-heading">Flow settings</h2>
                         <button id="pause-flow" type="button">Pause flow</button>
                     </div>
-                    <div class="tunnel-sliders">
-                        <div class="tunnel-slider">
-                            <label for="wind-speed">Flow speed</label>
-                            <output id="speed-value" for="wind-speed" aria-live="off">12 m/s</output>
-                            <input id="wind-speed" type="range" min="0" max="40" step="1" value="12" autocomplete="off" aria-valuetext="12 meters per second">
-                            <div class="tunnel-scale" aria-hidden="true"><span>0</span><span>40 m/s</span></div>
-                        </div>
-                        <div class="tunnel-slider">
-                            <label for="viscosity">Viscosity</label>
-                            <output id="viscosity-value" for="viscosity" aria-live="off">Air · 15 mm²/s</output>
-                            <input id="viscosity" type="range" min="1" max="15" step="1" value="15" autocomplete="off" aria-describedby="viscosity-help">
-                            <div class="tunnel-scale fluid-endpoints">
-                                <button type="button" id="water" aria-pressed="false">Water</button>
-                                <button type="button" id="air" aria-pressed="true">Air</button>
-                            </div>
-                            <p id="viscosity-help" class="tunnel-note">Only kinematic viscosity changes. The endpoints use values at 20 °C.</p>
-                        </div>
-                        <div class="tunnel-slider">
-                            <label for="streamline-count">Streamlines</label>
-                            <output id="streamline-value" for="streamline-count" aria-live="off"></output>
-                            <input id="streamline-count" type="range" step="1" autocomplete="off">
-                            <div class="tunnel-scale" aria-hidden="true"><span id="streamline-min"></span><span id="streamline-max"></span></div>
-                        </div>
+                    <div class="tunnel-slider">
+                        <label for="streamline-count">Streamlines</label>
+                        <output id="streamline-value" for="streamline-count" aria-live="off"></output>
+                        <input id="streamline-count" type="range" step="1" autocomplete="off">
+                        <div class="tunnel-scale" aria-hidden="true"><span id="streamline-min"></span><span id="streamline-max"></span></div>
                     </div>
+                    <p class="tunnel-conditions">Standard air · <span id="inlet-speed"></span> m/s · 15 °C</p>
+                    <details class="tunnel-method">
+                        <summary>Calculation details</summary>
+                        <p id="model-scale"></p>
+                        <p>Air density is 1.225 kg/m³ and dynamic viscosity is 1.789 × 10⁻⁵ Pa·s.</p>
+                        <p>Reynolds number uses the longest original model dimension. Stagnation pressure is the rise above inlet static pressure at the fixed airspeed.</p>
+                        <p>Velocity is the peak speed in the averaged 3D flow. Drag combines pressure and wall friction over the model and uses the frontal area facing the wind.</p>
+                        <p id="frontal-area"></p>
+                        <p>Use these estimates to compare orientations. The grid approximates curves, thin features and near-wall flow.</p>
+                    </details>
                 </section>
 
                 <section class="tunnel-panel" aria-labelledby="model-heading">

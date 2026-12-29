@@ -1,15 +1,13 @@
-import { loadMesh } from './wind-tunnel-mesh.js?v=5';
-import { STREAMLINES, TUNNEL, VISCOSITY, modelRotation } from './wind-tunnel-flow.js?v=4';
-import { WindTunnelView } from './wind-tunnel-view.js?v=4';
+import { loadMesh } from './wind-tunnel-mesh.js?v=6';
+import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=5';
+import { WindTunnelView } from './wind-tunnel-view.js?v=5';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
 const state = byId('flow-state');
+const progress = byId('solve-progress');
 const message = byId('viewport-message');
 const fileInput = byId('model-file');
-const speedInput = byId('wind-speed');
-const viscosityInput = byId('viscosity');
-const fluidButtons = [byId('water'), byId('air')];
 const countInput = byId('streamline-count');
 const rotationInputs = ['rotation-x', 'rotation-y', 'rotation-z'].map(byId);
 const rotationSliders = ['rotation-x-slider', 'rotation-y-slider', 'rotation-z-slider'].map(byId);
@@ -39,6 +37,7 @@ let loadId = 0;
 let flowId = 0;
 let busy = false;
 let flowFrame = 0;
+let rotationTimer = 0;
 let pending;
 let worker;
 let workerMesh;
@@ -56,9 +55,10 @@ function scheduleDraw() {
 function draw(time) {
     frame = 0;
     if (!view || !mesh || !stageVisible || document.hidden) return;
-    const speed = speedInput.valueAsNumber;
-    const moving = tunnel && flow && !paused && speed > 0;
-    if (moving && lastTime) phase = (phase + Math.min(.15, (time - lastTime) / 1000) * speed * .17) % 2.35;
+    const speed = AIR.speed;
+    const moving = tunnel && flow && !paused;
+    // Slow the animation to keep individual tracers visible at full density.
+    if (moving && lastTime) phase = (phase + Math.min(.15, (time - lastTime) / 1000) * speed * .045) % 2.35;
     lastTime = moving ? time : 0;
     view.render(camera, { tunnel, rotation, yOffset, phase, speed, moving });
     if (moving) scheduleDraw();
@@ -72,12 +72,12 @@ function draw(time) {
 
 function updateState() {
     state.hidden = !tunnel || !view || !mesh;
+    progress.hidden = state.hidden || Boolean(flow || flowError);
     byId('flow-legend').hidden = !tunnel || !view || !flow;
     byId('pressure-legend').hidden = !tunnel || !view || !flow;
     if (flow) byId('stream-count').textContent = `${number.format(flow.ranges.length)} streamlines`;
     let text = '';
     if (flowError) text = flowError;
-    else if (!speedInput.valueAsNumber) text = 'No flow';
     else if (!flow || pending || busy) text = 'Solving flow…';
     else if (paused) text = 'Paused';
     if (state.textContent !== text) state.textContent = text;
@@ -96,7 +96,7 @@ function startView() {
         message.hidden = false;
         message.textContent = 'Enable WebGL in your browser to view the 3D model.';
     }
-    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, viscosityInput, ...fluidButtons, countInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
+    for (const control of [byId('reset-view'), byId('reset-rotation'), countInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
     canvas.tabIndex = view ? 0 : -1;
     updateState();
     scheduleDraw();
@@ -112,31 +112,41 @@ function floorOffset() {
     return -TUNNEL.radius + .02 - bottom;
 }
 
-function requestFlow(clear = false) {
+function requestFlow(clear = false, rotating = false) {
+    clearTimeout(rotationTimer);
+    flowError = '';
     if (clear) {
         geometryRevision++;
         yOffset = floorOffset();
-    }
-    const speed = speedInput.valueAsNumber;
-    if (clear || !speed) {
+        if (busy) {
+            worker.terminate();
+            worker = null;
+            workerMesh = null;
+            busy = false;
+        }
+        cancelAnimationFrame(flowFrame);
+        flowFrame = 0;
         flow = null;
+        progress.value = 0;
+        showResults(null);
         view?.setFlow(null);
         phase = 0;
         flowId++;
         pending = null;
     }
-    flowError = '';
-    if (tunnel && view && mesh && speed) {
+    if (tunnel && view && mesh) {
         pending = {
             id: ++flowId,
             geometryRevision,
             rotation,
             yOffset,
-            speed,
-            viscosity: viscosityInput.valueAsNumber,
+            unrotated: angles.every(angle => angle === 0),
+            metersPerUnit: mesh.metersPerUnit,
+            referenceLength: mesh.referenceLength,
             count: countInput.valueAsNumber
         };
-        queueFlow();
+        if (rotating) rotationTimer = setTimeout(queueFlow, 150);
+        else queueFlow();
     }
     updateState();
     scheduleDraw();
@@ -153,6 +163,7 @@ function workerFailed() {
     pending = null;
     busy = false;
     flowError = 'Flow unavailable';
+    showResults(null);
     updateState();
 }
 
@@ -161,16 +172,23 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js?v=4', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=5', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
-            worker.addEventListener('message', ({ data }) => {
+            worker.addEventListener('message', ({ data, target }) => {
+                if (target !== worker) return;
+                if (data.progress !== undefined) {
+                    progress.value = data.progress;
+                    return;
+                }
                 busy = false;
                 if (data.id === flowId) {
                     if (data.error) {
                         flowError = 'Flow unavailable';
+                        showResults(null);
                     } else {
                         flow = data.flow;
                         view?.setFlow(flow);
+                        showResults(flow.results);
                     }
                     scheduleDraw();
                 }
@@ -188,18 +206,21 @@ function sendFlow() {
     }
 }
 
-function syncSliders() {
-    const speed = speedInput.valueAsNumber;
-    const viscosity = viscosityInput.valueAsNumber;
-    const fluid = viscosity === VISCOSITY.air ? 'Air' : viscosity === VISCOSITY.water ? 'Water' : '';
-    for (const button of fluidButtons) button.setAttribute('aria-pressed', String(viscosity === VISCOSITY[button.id]));
-    byId('speed-value').value = `${speed} m/s`;
-    byId('viscosity-value').value = `${fluid ? fluid + ' · ' : ''}${viscosity} mm²/s`;
-    byId('streamline-value').value = number.format(countInput.valueAsNumber);
-    countInput.setAttribute('aria-valuetext', `${number.format(countInput.valueAsNumber)} streamlines`);
-    speedInput.setAttribute('aria-valuetext', `${speed} meters per second`);
-    viscosityInput.setAttribute('aria-valuetext', `${fluid ? fluid + ', ' : ''}${viscosity} square millimeters per second`);
-    byId('fluid-flow').textContent = fluid === 'Air' ? 'airflow' : 'flow';
+function syncStreamlines() {
+    const count = number.format(countInput.valueAsNumber);
+    byId('streamline-value').value = count;
+    countInput.setAttribute('aria-valuetext', `${count} streamlines`);
+}
+
+function showResults(results) {
+    const panel = byId('flow-results');
+    panel.setAttribute('aria-busy', 'true');
+    byId('max-velocity').textContent = results?.maxVelocity.toFixed(1) ?? '—';
+    byId('drag-coefficient').textContent = results?.dragCoefficient?.toFixed(3) ?? '—';
+    byId('reynolds-number').textContent = results?.reynoldsNumber.toExponential(1) ?? '—';
+    byId('stagnation-pressure').textContent = results?.stagnationPressure.toFixed(0) ?? '—';
+    byId('frontal-area').textContent = results ? `Projected frontal area · ${results.area.toPrecision(3)} m²` : '';
+    panel.setAttribute('aria-busy', String(!results && !flowError));
 }
 
 function resetView() {
@@ -225,6 +246,8 @@ function setMesh(next, sample) {
     resetRotation();
     byId('model-name').textContent = mesh.name;
     byId('model-details').textContent = `${mesh.format} · ${number.format(mesh.triangles)} triangles`;
+    const scale = sample ? 'Full-size G35' : mesh.format === 'STL' ? 'STL units assumed to be mm' : '3MF file units';
+    byId('model-scale').textContent = `${scale} · ${mesh.referenceLength.toPrecision(3)} m reference length`;
     byId('load-sample').hidden = sample;
     view?.setMesh(mesh);
     resetView();
@@ -262,7 +285,10 @@ function openSample() {
             const response = await fetch(new URL('./infiniti-g35.stl', import.meta.url));
             if (!response.ok) throw new Error('The Infiniti G35 sample could not be loaded.');
             const model = await loadMesh(new File([await response.blob()], 'Infiniti G35.stl'));
-            sampleMesh = { ...model, name: 'Infiniti G35', format: 'Built-in STL sample' };
+            // Use the full-size coupe length instead of the miniature STL's print scale.
+            const referenceLength = 4.63;
+            sampleMesh = { ...model, name: 'Infiniti G35', format: 'Built-in STL sample',
+                metersPerUnit: model.metersPerUnit * referenceLength / model.referenceLength, referenceLength };
         }
         return sampleMesh;
     }, true);
@@ -274,6 +300,7 @@ function setMode(next) {
     byId('wind-mode').setAttribute('aria-pressed', String(tunnel));
     byId('model-mode').setAttribute('aria-pressed', String(!tunnel));
     byId('flow-panel').hidden = !tunnel;
+    byId('flow-results').hidden = !tunnel;
     byId('flow-disclosure').hidden = !tunnel;
     updateState();
     if (tunnel && (!flow || flowError)) requestFlow();
@@ -387,7 +414,7 @@ for (const [axis, input] of rotationInputs.entries()) {
         angles[axis] = value;
         syncRotation(axis, control === input);
         rotation = modelRotation(...angles);
-        requestFlow(true);
+        requestFlow(true, true);
     }
     input.addEventListener('input', () => setAngle(input));
     slider.addEventListener('input', () => setAngle(slider));
@@ -400,20 +427,10 @@ byId('reset-rotation').addEventListener('click', () => {
 byId('reset-view').addEventListener('click', resetView);
 byId('wind-mode').addEventListener('click', () => setMode(true));
 byId('model-mode').addEventListener('click', () => setMode(false));
-for (const button of fluidButtons) {
-    button.addEventListener('click', () => {
-        if (viscosityInput.valueAsNumber === VISCOSITY[button.id]) return;
-        viscosityInput.valueAsNumber = VISCOSITY[button.id];
-        syncSliders();
-        requestFlow();
-    });
-}
-for (const slider of [speedInput, viscosityInput, countInput]) {
-    slider.addEventListener('input', () => {
-        syncSliders();
-        requestFlow();
-    });
-}
+countInput.addEventListener('input', () => {
+    syncStreamlines();
+    requestFlow();
+});
 pauseButton.addEventListener('click', () => {
     paused = !paused;
     lastTime = 0;
@@ -436,14 +453,12 @@ new IntersectionObserver(([entry]) => {
     scheduleDraw();
 }).observe(canvas);
 
-viscosityInput.min = String(VISCOSITY.water);
-viscosityInput.max = String(VISCOSITY.air);
-viscosityInput.value = String(VISCOSITY.air);
+byId('inlet-speed').textContent = String(AIR.speed);
 countInput.min = String(STREAMLINES.min);
 countInput.max = String(STREAMLINES.max);
 countInput.value = String(STREAMLINES.initial);
 byId('streamline-min').textContent = number.format(STREAMLINES.min);
 byId('streamline-max').textContent = number.format(STREAMLINES.max);
-syncSliders();
+syncStreamlines();
 startView();
 void openSample();

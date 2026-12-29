@@ -377,6 +377,8 @@ function normalizeMesh(raw, zUp) {
     }
     // Keep the model centered and inside the tunnel through any rotation.
     const scale = Math.min(2.55, 1.45 / Math.sqrt(radiusSquared));
+    // 3MF parts and their transforms are already in mm. Assume mm for unitless STL.
+    const metersPerUnit = span / scale / 1000;
     for (let i = 0; i < positions.length; i++) positions[i] *= scale;
 
     const normals = new Float32Array(raw.length);
@@ -394,7 +396,8 @@ function normalizeMesh(raw, zUp) {
         }
     }
     if (!surface) throw new Error('The mesh contains no triangles with surface area.');
-    return { positions, normals, triangles: raw.length / 9, radius: scale * Math.sqrt(radiusSquared) };
+    return { positions, normals, triangles: raw.length / 9, radius: scale * Math.sqrt(radiusSquared),
+        metersPerUnit, referenceLength: span / 1000 };
 }
 
 export async function loadMesh(file) {
