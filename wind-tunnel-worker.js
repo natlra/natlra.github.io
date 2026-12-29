@@ -1,4 +1,4 @@
-import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=2';
+import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=3';
 
 let mesh;
 let geometryRevision;
@@ -12,7 +12,7 @@ self.onmessage = ({ data }) => {
         }
         if (!field || data.geometryRevision !== geometryRevision) {
             geometryRevision = data.geometryRevision;
-            field = buildField(mesh, data.rotation);
+            field = buildField(mesh, data.rotation, data.yOffset);
         }
         const flow = traceStreamlines(field, data.speed, data.viscosity, data.count);
         self.postMessage({ id: data.id, flow }, [flow.points.buffer, flow.pressure.buffer, flow.inlets.buffer]);

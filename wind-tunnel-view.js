@@ -1,13 +1,19 @@
-import { TUNNEL } from './wind-tunnel-flow.js?v=2';
+import { TUNNEL } from './wind-tunnel-flow.js?v=3';
+
+const markerPeriod = 2.35;
+const flowStride = 5 * Float32Array.BYTES_PER_ELEMENT;
+const displayScales = [1, .76, .59];
 
 const meshVertex = `
     attribute vec3 aPosition;
     attribute vec3 aNormal;
     uniform mat4 uProjection;
     uniform mat3 uRotation;
+    uniform float uHeightOffset;
     varying vec3 vNormal;
     void main() {
-        gl_Position = uProjection * vec4(uRotation * aPosition, 1.0);
+        vec3 position = uRotation * aPosition + vec3(0.0, uHeightOffset, 0.0);
+        gl_Position = uProjection * vec4(position, 1.0);
         vNormal = uRotation * aNormal;
     }
 `;
@@ -31,13 +37,20 @@ const lineVertex = `
     attribute float aPressure;
     uniform mat4 uProjection;
     uniform float uSize;
+    uniform float uPressureFocus;
     varying float vDistance;
-    varying float vPressure;
+    varying vec4 vIndicator;
     void main() {
         gl_Position = uProjection * vec4(aPoint.xyz, 1.0);
         gl_PointSize = uSize;
         vDistance = aPoint.w;
-        vPressure = aPressure;
+        vec3 green = vec3(0.32, 0.87, 0.57);
+        vec3 yellow = vec3(1.0, 0.84, 0.30);
+        vec3 red = vec3(1.0, 0.35, 0.31);
+        vec3 indicator = mix(green, yellow, smoothstep(-0.50, 0.0, aPressure));
+        indicator = mix(indicator, red, smoothstep(0.0, 0.60, aPressure));
+        float emphasis = mix(1.0, 0.30 + 0.70 * smoothstep(0.02, 0.28, abs(aPressure)), uPressureFocus);
+        vIndicator = vec4(indicator, emphasis);
     }
 `;
 const lineFragment = `
@@ -47,20 +60,15 @@ const lineFragment = `
     uniform float uPulse;
     uniform float uDot;
     varying float vDistance;
-    varying float vPressure;
+    varying vec4 vIndicator;
     void main() {
-        float phase = fract((vDistance - uPhase) / 2.35);
-        float pulse = uPulse * smoothstep(0.02, 0.09, phase) * (1.0 - smoothstep(0.11, 0.16, phase));
-        float alpha = uColor.a + (1.0 - uColor.a) * pulse;
+        float phase = fract((vDistance - uPhase) / ${markerPeriod});
+        float pulse = uPulse > 0.0 ? smoothstep(0.02, 0.09, phase) * (1.0 - smoothstep(0.11, 0.16, phase)) : 0.0;
+        float alpha = mix(uColor.a, uPulse, pulse) * vIndicator.a;
         if (uDot > 0.5) {
             alpha *= 1.0 - smoothstep(0.26, 0.5, length(gl_PointCoord - vec2(0.5)));
         }
-        vec3 green = vec3(0.32, 0.87, 0.57);
-        vec3 yellow = vec3(1.0, 0.84, 0.30);
-        vec3 red = vec3(1.0, 0.35, 0.31);
-        vec3 indicator = mix(green, yellow, smoothstep(-0.50, 0.0, vPressure));
-        indicator = mix(indicator, red, smoothstep(0.0, 0.60, vPressure));
-        gl_FragColor = vec4(mix(uColor.rgb, indicator, pulse), alpha);
+        gl_FragColor = vec4(mix(uColor.rgb, vIndicator.rgb, pulse), alpha);
     }
 `;
 
@@ -115,10 +123,94 @@ function cameraMatrix(camera, aspect, tunnel, modelRadius) {
     return { projection, eye };
 }
 
+function retainVertices(flow, range, kept, pending) {
+    if (range.count < 1) return 0;
+    const { points, pressure } = flow;
+    const first = range.first, last = first + range.count - 1;
+    kept[first] = kept[last] = 1;
+    if (first === last) return 1;
+    pending[0] = first;
+    pending[1] = last;
+    let write = 2, count = 2;
+    while (write) {
+        const end = pending[--write], start = pending[--write];
+        if (end - start <= 1) continue;
+        const a = start * 4, b = end * 4;
+        const x = points[a], y = points[a + 1], z = points[a + 2], time = points[a + 3];
+        const dx = points[b] - x, dy = points[b + 1] - y, dz = points[b + 2] - z;
+        const dt = points[b + 3] - time, dp = pressure[end] - pressure[start];
+        const lengthSquared = dx * dx + dy * dy + dz * dz;
+        let worst = 1, split = -1;
+        for (let i = start + 1; i < end; i++) {
+            const p = i * 4;
+            const ux = points[p] - x, uy = points[p + 1] - y, uz = points[p + 2] - z;
+            const fraction = lengthSquared > 0 ? Math.max(0, Math.min(1, (ux * dx + uy * dy + uz * dz) / lengthSquared)) : 0;
+            const ex = ux - fraction * dx, ey = uy - fraction * dy, ez = uz - fraction * dz;
+            const error = Math.max(
+                (ex * ex + ey * ey + ez * ez) / (.0035 * .0035),
+                Math.abs(points[p + 3] - time - fraction * dt) / .05,
+                Math.abs(pressure[i] - pressure[start] - fraction * dp) / .045
+            );
+            if (error > worst) {
+                worst = error;
+                split = i;
+            }
+        }
+        if (split < 0) continue;
+        kept[split] = 1;
+        count++;
+        pending[write++] = start;
+        pending[write++] = split;
+        pending[write++] = split;
+        pending[write++] = end;
+    }
+    return count;
+}
+
+function packStreamlines(flow, uintIndices) {
+    // Preserve geometry, tracer travel time and pressure while dropping redundant draw vertices.
+    const kept = new Uint8Array(flow.pressure.length);
+    const longest = flow.ranges.reduce((max, range) => Math.max(max, range.count), 0);
+    const pending = new Uint32Array(longest * 2);
+    const strandSizes = flow.ranges.map(range => retainVertices(flow, range, kept, pending));
+    const vertexCount = strandSizes.reduce((total, count) => total + count, 0);
+    const vertices = new Float32Array(vertexCount * 5);
+    const segmentCount = strandSizes.reduce((total, count) => total + Math.max(0, count - 1), 0);
+    const wide = uintIndices && vertexCount > 65536;
+    const indices = wide ? new Uint32Array(segmentCount * 2) : new Uint16Array(segmentCount * 2);
+    const batches = [];
+    let base = 0, cursor = 0, start = 0, vertex = 0;
+    for (const [strand, { first, count }] of flow.ranges.entries()) {
+        // Vary tracer phase across inlet seeds while keeping each line's travel time intact.
+        const offset = (strand * .61803398875 % 1) * markerPeriod;
+        if (!wide && vertex + strandSizes[strand] - base > 65536) {
+            batches.push({ base, start, count: cursor - start });
+            base = vertex;
+            start = cursor;
+        }
+        for (let i = first; i < first + count; i++) {
+            if (!kept[i]) continue;
+            const source = i * 4, destination = vertex * 5;
+            vertices[destination] = flow.points[source];
+            vertices[destination + 1] = flow.points[source + 1];
+            vertices[destination + 2] = flow.points[source + 2];
+            vertices[destination + 3] = flow.points[source + 3] - offset;
+            vertices[destination + 4] = flow.pressure[i];
+            if (i > first) {
+                indices[cursor++] = vertex - base - 1;
+                indices[cursor++] = vertex - base;
+            }
+            vertex++;
+        }
+    }
+    if (cursor > start) batches.push({ base, start, count: cursor - start });
+    return { vertices, indices, batches, wide };
+}
+
 export class WindTunnelView {
     constructor(canvas) {
         this.canvas = canvas;
-        const gl = canvas.getContext('webgl', { alpha: true, antialias: true });
+        const gl = canvas.getContext('webgl', { alpha: true, antialias: false });
         if (!gl) throw new Error('WebGL is unavailable.');
         this.gl = gl;
         this.meshProgram = createProgram(gl, meshVertex, meshFragment);
@@ -127,19 +219,23 @@ export class WindTunnelView {
         this.meshNormal = gl.getAttribLocation(this.meshProgram, 'aNormal');
         this.linePoint = gl.getAttribLocation(this.lineProgram, 'aPoint');
         this.linePressure = gl.getAttribLocation(this.lineProgram, 'aPressure');
-        this.mesh = this.uniforms(this.meshProgram, ['uProjection', 'uRotation', 'uEye']);
-        this.line = this.uniforms(this.lineProgram, ['uProjection', 'uColor', 'uPhase', 'uPulse', 'uSize', 'uDot']);
+        this.mesh = this.uniforms(this.meshProgram, ['uProjection', 'uRotation', 'uEye', 'uHeightOffset']);
+        this.line = this.uniforms(this.lineProgram, ['uProjection', 'uColor', 'uPhase', 'uPulse', 'uSize', 'uDot', 'uPressureFocus']);
+        this.uintIndices = Boolean(gl.getExtension('OES_element_index_uint'));
         this.positionBuffer = gl.createBuffer();
         this.normalBuffer = gl.createBuffer();
         this.flowBuffer = gl.createBuffer();
-        this.pressureBuffer = gl.createBuffer();
+        this.flowIndexBuffer = gl.createBuffer();
         this.inletBuffer = gl.createBuffer();
         this.floorBuffer = gl.createBuffer();
         this.frameBuffer = gl.createBuffer();
         this.meshVertices = 0;
         this.modelRadius = 1;
-        this.ranges = [];
+        this.flowBatches = [];
         this.inlets = 0;
+        this.displayLevel = 0;
+        this.frameCountForDetail = 0;
+        this.frameTimeForDetail = 0;
         const { floor, frame } = tunnelGeometry();
         this.floorCount = floor.length / 4;
         this.frameCount = frame.length / 4;
@@ -169,24 +265,55 @@ export class WindTunnelView {
     }
 
     setFlow(flow) {
-        this.ranges = flow?.ranges ?? [];
+        this.flowBatches = [];
         this.inlets = flow ? flow.inlets.length / 4 : 0;
         if (!flow) return;
-        this.upload(this.flowBuffer, flow.points);
-        this.upload(this.pressureBuffer, flow.pressure);
+        const gl = this.gl;
+        const { vertices, indices, batches, wide } = packStreamlines(flow, this.uintIndices);
+        this.flowBatches = batches;
+        this.flowIndexSize = indices.BYTES_PER_ELEMENT;
+        this.flowIndexType = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+        this.upload(this.flowBuffer, vertices);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.flowIndexBuffer);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
         this.upload(this.inletBuffer, flow.inlets);
     }
 
-    attribute(location, buffer, size) {
+    attribute(location, buffer, size, stride = 0, offset = 0) {
         const gl = this.gl;
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.enableVertexAttribArray(location);
-        gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset);
     }
 
-    render(camera, { tunnel, rotation, phase, speed }) {
+    drawingRatio(tunnel, phase, speed) {
+        const ratio = Math.min(2, Math.max(window.devicePixelRatio || 1, !tunnel || this.inlets <= 128 ? 1.35 : 1));
+        const dense = tunnel && this.inlets >= 512;
+        const now = performance.now();
+        const frameTime = now - this.previousDraw;
+        if (!dense) {
+            this.displayLevel = 0;
+            this.frameCountForDetail = 0;
+            this.frameTimeForDetail = 0;
+        } else if (speed > 0 && phase !== this.previousPhase && frameTime < 450) {
+            this.frameCountForDetail++;
+            this.frameTimeForDetail += frameTime;
+            if (this.frameCountForDetail === 6) {
+                const average = this.frameTimeForDetail / this.frameCountForDetail;
+                if (average > 44) this.displayLevel = Math.min(displayScales.length - 1, this.displayLevel + 1);
+                else if (average < 21) this.displayLevel = Math.max(0, this.displayLevel - 1);
+                this.frameCountForDetail = 0;
+                this.frameTimeForDetail = 0;
+            }
+        }
+        this.previousDraw = now;
+        this.previousPhase = phase;
+        return ratio * displayScales[this.displayLevel];
+    }
+
+    render(camera, { tunnel, rotation, phase, speed, yOffset = 0 }) {
         const { gl, canvas } = this;
-        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const ratio = this.drawingRatio(tunnel, phase, speed);
         const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
         const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
         if (canvas.width !== width || canvas.height !== height) {
@@ -201,6 +328,7 @@ export class WindTunnelView {
         gl.uniformMatrix4fv(this.mesh.uProjection, false, projection);
         gl.uniform3fv(this.mesh.uEye, eye);
         gl.uniformMatrix3fv(this.mesh.uRotation, false, rotation);
+        gl.uniform1f(this.mesh.uHeightOffset, tunnel ? yOffset : 0);
         this.attribute(this.meshPosition, this.positionBuffer, 3);
         this.attribute(this.meshNormal, this.normalBuffer, 3);
         gl.depthMask(true);
@@ -215,6 +343,7 @@ export class WindTunnelView {
         gl.uniform1f(this.line.uSize, 1);
         gl.uniform1f(this.line.uDot, 0);
         gl.uniform1f(this.line.uPulse, 0);
+        gl.uniform1f(this.line.uPressureFocus, 0);
         gl.disableVertexAttribArray(this.linePressure);
         gl.vertexAttrib1f(this.linePressure, 0);
         gl.uniform4f(this.line.uColor, .54, .54, .54, .24);
@@ -224,22 +353,27 @@ export class WindTunnelView {
         this.attribute(this.linePoint, this.frameBuffer, 4);
         gl.drawArrays(gl.LINES, 0, this.frameCount);
 
-        if (this.ranges.length) {
-            this.attribute(this.linePoint, this.flowBuffer, 4);
-            this.attribute(this.linePressure, this.pressureBuffer, 1);
-            gl.uniform1f(this.line.uPulse, speed > 0 ? 1 : 0);
-            for (const [index, range] of this.ranges.entries()) {
-                const shade = .67 + (index % 5) * .034;
-                gl.uniform4f(this.line.uColor, shade, shade, shade, speed > 0 ? .63 : .28);
-                gl.uniform1f(this.line.uPhase, phase + index * .29);
-                gl.drawArrays(gl.LINE_STRIP, range.first, range.count);
+        if (this.flowBatches.length) {
+            const density = Math.max(1, this.inlets / 28);
+            const lineAlpha = .58 / density ** .61;
+            const tracerAlpha = .96 / density ** .38;
+            gl.uniform4f(this.line.uColor, .72, .72, .72, lineAlpha * (speed > 0 ? 1 : .45));
+            gl.uniform1f(this.line.uPhase, phase);
+            gl.uniform1f(this.line.uPulse, speed > 0 ? tracerAlpha : 0);
+            gl.uniform1f(this.line.uPressureFocus, Math.min(1, Math.log2(density) / 5));
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.flowIndexBuffer);
+            for (const { base, start, count } of this.flowBatches) {
+                this.attribute(this.linePoint, this.flowBuffer, 4, flowStride, base * flowStride);
+                this.attribute(this.linePressure, this.flowBuffer, 1, flowStride, base * flowStride + 16);
+                gl.drawElements(gl.LINES, count, this.flowIndexType, start * this.flowIndexSize);
             }
             gl.disableVertexAttribArray(this.linePressure);
             this.attribute(this.linePoint, this.inletBuffer, 4);
             gl.uniform1f(this.line.uPulse, 0);
+            gl.uniform1f(this.line.uPressureFocus, 0);
             gl.uniform1f(this.line.uDot, 1);
-            gl.uniform1f(this.line.uSize, 4.3 * ratio);
-            gl.uniform4f(this.line.uColor, .89, .89, .89, speed > 0 ? .92 : .49);
+            gl.uniform1f(this.line.uSize, Math.max(1.6, 4.3 / density ** .25) * ratio);
+            gl.uniform4f(this.line.uColor, .89, .89, .89, (speed > 0 ? .92 : .49) / density ** .45);
             gl.drawArrays(gl.POINTS, 0, this.inlets);
         }
         gl.disableVertexAttribArray(this.linePoint);
