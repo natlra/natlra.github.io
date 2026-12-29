@@ -1,6 +1,6 @@
 import { loadMesh } from './wind-tunnel-mesh.js?v=5';
-import { STREAMLINES, TUNNEL, modelRotation } from './wind-tunnel-flow.js?v=3';
-import { WindTunnelView } from './wind-tunnel-view.js?v=3';
+import { STREAMLINES, TUNNEL, VISCOSITY, modelRotation } from './wind-tunnel-flow.js?v=4';
+import { WindTunnelView } from './wind-tunnel-view.js?v=4';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -9,6 +9,7 @@ const message = byId('viewport-message');
 const fileInput = byId('model-file');
 const speedInput = byId('wind-speed');
 const viscosityInput = byId('viscosity');
+const fluidButtons = [byId('water'), byId('air')];
 const countInput = byId('streamline-count');
 const rotationInputs = ['rotation-x', 'rotation-y', 'rotation-z'].map(byId);
 const rotationSliders = ['rotation-x-slider', 'rotation-y-slider', 'rotation-z-slider'].map(byId);
@@ -31,6 +32,7 @@ let phase = 0;
 let flow;
 let view;
 let frame = 0;
+let finalFrame = false;
 let lastTime = 0;
 let stageVisible = true;
 let loadId = 0;
@@ -47,6 +49,7 @@ function clamp(value, min, max) {
 }
 
 function scheduleDraw() {
+    finalFrame = false;
     if (!frame && view && stageVisible && !document.hidden) frame = requestAnimationFrame(draw);
 }
 
@@ -57,8 +60,14 @@ function draw(time) {
     const moving = tunnel && flow && !paused && speed > 0;
     if (moving && lastTime) phase = (phase + Math.min(.15, (time - lastTime) / 1000) * speed * .17) % 2.35;
     lastTime = moving ? time : 0;
-    view.render(camera, { tunnel, rotation, yOffset: tunnel ? yOffset : 0, phase, speed });
+    view.render(camera, { tunnel, rotation, yOffset, phase, speed, moving });
     if (moving) scheduleDraw();
+    else if (!finalFrame) {
+        // WebKit can present the previous WebGL buffer when animation stops.
+        // Present the settled view once more, including in reduced-motion mode.
+        finalFrame = true;
+        frame = requestAnimationFrame(draw);
+    }
 }
 
 function updateState() {
@@ -68,8 +77,8 @@ function updateState() {
     if (flow) byId('stream-count').textContent = `${number.format(flow.ranges.length)} streamlines`;
     let text = '';
     if (flowError) text = flowError;
-    else if (!speedInput.valueAsNumber) text = 'No wind';
-    else if (!flow || pending || busy) text = 'Solving airflow…';
+    else if (!speedInput.valueAsNumber) text = 'No flow';
+    else if (!flow || pending || busy) text = 'Solving flow…';
     else if (paused) text = 'Paused';
     if (state.textContent !== text) state.textContent = text;
     pauseButton.textContent = paused ? 'Resume flow' : 'Pause flow';
@@ -87,7 +96,7 @@ function startView() {
         message.hidden = false;
         message.textContent = 'Enable WebGL in your browser to view the 3D model.';
     }
-    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, viscosityInput, countInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
+    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, viscosityInput, ...fluidButtons, countInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
     canvas.tabIndex = view ? 0 : -1;
     updateState();
     scheduleDraw();
@@ -143,7 +152,7 @@ function workerFailed() {
     workerMesh = null;
     pending = null;
     busy = false;
-    flowError = 'Airflow unavailable';
+    flowError = 'Flow unavailable';
     updateState();
 }
 
@@ -152,13 +161,13 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js?v=3', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=4', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
             worker.addEventListener('message', ({ data }) => {
                 busy = false;
                 if (data.id === flowId) {
                     if (data.error) {
-                        flowError = 'Airflow unavailable';
+                        flowError = 'Flow unavailable';
                     } else {
                         flow = data.flow;
                         view?.setFlow(flow);
@@ -181,13 +190,16 @@ function sendFlow() {
 
 function syncSliders() {
     const speed = speedInput.valueAsNumber;
-    const viscosity = viscosityInput.valueAsNumber.toFixed(1);
+    const viscosity = viscosityInput.valueAsNumber;
+    const fluid = viscosity === VISCOSITY.air ? 'Air' : viscosity === VISCOSITY.water ? 'Water' : '';
+    for (const button of fluidButtons) button.setAttribute('aria-pressed', String(viscosity === VISCOSITY[button.id]));
     byId('speed-value').value = `${speed} m/s`;
-    byId('viscosity-value').value = `${viscosity}×`;
+    byId('viscosity-value').value = `${fluid ? fluid + ' · ' : ''}${viscosity} mm²/s`;
     byId('streamline-value').value = number.format(countInput.valueAsNumber);
     countInput.setAttribute('aria-valuetext', `${number.format(countInput.valueAsNumber)} streamlines`);
     speedInput.setAttribute('aria-valuetext', `${speed} meters per second`);
-    viscosityInput.setAttribute('aria-valuetext', `${viscosity} times baseline`);
+    viscosityInput.setAttribute('aria-valuetext', `${fluid ? fluid + ', ' : ''}${viscosity} square millimeters per second`);
+    byId('fluid-flow').textContent = fluid === 'Air' ? 'airflow' : 'flow';
 }
 
 function resetView() {
@@ -262,6 +274,7 @@ function setMode(next) {
     byId('wind-mode').setAttribute('aria-pressed', String(tunnel));
     byId('model-mode').setAttribute('aria-pressed', String(!tunnel));
     byId('flow-panel').hidden = !tunnel;
+    byId('flow-disclosure').hidden = !tunnel;
     updateState();
     if (tunnel && (!flow || flowError)) requestFlow();
     scheduleDraw();
@@ -387,6 +400,14 @@ byId('reset-rotation').addEventListener('click', () => {
 byId('reset-view').addEventListener('click', resetView);
 byId('wind-mode').addEventListener('click', () => setMode(true));
 byId('model-mode').addEventListener('click', () => setMode(false));
+for (const button of fluidButtons) {
+    button.addEventListener('click', () => {
+        if (viscosityInput.valueAsNumber === VISCOSITY[button.id]) return;
+        viscosityInput.valueAsNumber = VISCOSITY[button.id];
+        syncSliders();
+        requestFlow();
+    });
+}
 for (const slider of [speedInput, viscosityInput, countInput]) {
     slider.addEventListener('input', () => {
         syncSliders();
@@ -415,6 +436,9 @@ new IntersectionObserver(([entry]) => {
     scheduleDraw();
 }).observe(canvas);
 
+viscosityInput.min = String(VISCOSITY.water);
+viscosityInput.max = String(VISCOSITY.air);
+viscosityInput.value = String(VISCOSITY.air);
 countInput.min = String(STREAMLINES.min);
 countInput.max = String(STREAMLINES.max);
 countInput.value = String(STREAMLINES.initial);

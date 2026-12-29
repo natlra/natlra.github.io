@@ -1,5 +1,7 @@
 export const STREAMLINES = { min: 10, max: 4096, initial: 4096 };
 export const TUNNEL = { length: 4.48, radius: 1.96 };
+// Approximate kinematic viscosities at 20 °C in mm²/s.
+export const VISCOSITY = { water: 1, air: 15 };
 
 const cell = .112;
 const grid = [81, 36, 36];
@@ -230,6 +232,18 @@ function laplacian(component, i, mask, inletValue) {
         - 6 * here;
 }
 
+function gridDiffusion(speed, viscosity) {
+    // Meshes are normalized, so scale the reference range into the stable part
+    // of the original grid model. Keep the 0.2× solution at the water end.
+    // Limit diffusion at the slowest air speed to 0.054, without flattening
+    // the slider response or amplifying grid-scale oscillations.
+    const rate = Math.max(speed, 2) / 20;
+    const water = .016 + .069 * .2 / (.55 + rate);
+    const air = .016 + .069 * .88 / (1.5 + rate);
+    const fraction = clamp((viscosity - VISCOSITY.water) / (VISCOSITY.air - VISCOSITY.water), 0, 1);
+    return water + (air - water) * fraction;
+}
+
 function solveFlow(field, speed, viscosity) {
     const { active, neighbors, inlet } = field;
     let u = new Float32Array(cells), v = new Float32Array(cells), w = new Float32Array(cells);
@@ -242,9 +256,7 @@ function solveFlow(field, speed, viscosity) {
     pressure.fill(0);
 
     const dt = 1.45;
-    // Effective viscosity includes mixing at the grid scale. The sliders control the
-    // relative balance of advection and diffusion on the normalized model.
-    const diffusion = clamp(.016 + .069 * viscosity / (.55 + Math.max(speed, 2) / 20), .018, .112);
+    const diffusion = gridDiffusion(speed, viscosity);
     for (let time = 0; time < 36; time++) {
         for (const i of active) {
             const mask = neighbors[i];
@@ -331,9 +343,16 @@ function flowAt(solution, x, y, z, vector) {
 }
 
 export function traceStreamlines(field, speed, viscosity, count = STREAMLINES.initial) {
-    if (field.speed !== speed || field.viscosity !== viscosity || !field.solution) {
-        field.solution = solveFlow(field, speed, viscosity);
+    // The worker can switch back and forth between water and air without
+    // re-solving either preset until the geometry or flow speed changes.
+    if (field.speed !== speed || !field.presets) {
+        field.presets = new Map();
+        field.solution = null;
         field.speed = speed;
+    }
+    if (field.viscosity !== viscosity || !field.solution) {
+        field.solution = field.presets.get(viscosity) ?? solveFlow(field, speed, viscosity);
+        if (viscosity === VISCOSITY.water || viscosity === VISCOSITY.air) field.presets.set(viscosity, field.solution);
         field.viscosity = viscosity;
     }
     const solution = field.solution;

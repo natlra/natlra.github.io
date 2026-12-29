@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="portfolio-base.css">
     <script src="simulation-navigation.js?v=2" defer></script>
     <link rel="stylesheet" href="toolkit.css?v=4">
-    <link rel="stylesheet" href="wind-tunnel.css?v=4">
-    <script type="module" src="wind-tunnel.js?v=6"></script>
+    <link rel="stylesheet" href="wind-tunnel.css?v=5">
+    <script type="module" src="wind-tunnel.js?v=7"></script>
 </head>
 <body class="simulation-page">
     <main class="tunnel-page">
@@ -43,31 +43,38 @@
                         <span class="tunnel-pointer-help">Drag or use arrow keys to orbit · Scroll or use + / − to zoom</span>
                         <span class="tunnel-touch-help">Drag to orbit · Pinch to zoom</span>
                     </span>
-                    <div id="pressure-legend" class="tunnel-pressure" aria-label="Moving indicators show estimated relative pressure">
+                    <div id="pressure-legend" class="tunnel-pressure" role="group" aria-label="Streamline colors show estimated relative pressure">
                         <strong>Relative pressure</strong>
-                        <span class="pressure-low">Low</span><span class="pressure-mid">Medium</span><span class="pressure-high">High</span>
+                        <div class="pressure-scale">
+                            <span>Low</span><span>Average</span><span>High</span>
+                        </div>
                     </div>
                 </div>
+                <p id="flow-disclosure" class="tunnel-disclosure">The browser solver estimates <span id="fluid-flow">airflow</span> on a coarse 3D grid. Pressure colors show how local pressure differs from the average at that cross-section.</p>
             </section>
 
-            <aside class="tunnel-options" aria-label="Model and airflow controls">
+            <aside class="tunnel-options" aria-label="Model and flow controls">
                 <section id="flow-panel" class="tunnel-panel" aria-labelledby="flow-heading">
                     <div class="tunnel-panel-heading">
-                        <h2 id="flow-heading">Airflow</h2>
+                        <h2 id="flow-heading">Flow settings</h2>
                         <button id="pause-flow" type="button">Pause flow</button>
                     </div>
                     <div class="tunnel-sliders">
                         <div class="tunnel-slider">
-                            <label for="wind-speed">Wind speed</label>
+                            <label for="wind-speed">Flow speed</label>
                             <output id="speed-value" for="wind-speed" aria-live="off">12 m/s</output>
                             <input id="wind-speed" type="range" min="0" max="40" step="1" value="12" autocomplete="off" aria-valuetext="12 meters per second">
                             <div class="tunnel-scale" aria-hidden="true"><span>0</span><span>40 m/s</span></div>
                         </div>
                         <div class="tunnel-slider">
-                            <label for="viscosity">Relative viscosity</label>
-                            <output id="viscosity-value" for="viscosity" aria-live="off">1.0×</output>
-                            <input id="viscosity" type="range" min="0.2" max="3" step="0.1" value="1" autocomplete="off" aria-valuetext="1.0 times baseline" aria-describedby="viscosity-help">
-                            <div class="tunnel-scale" aria-hidden="true"><span>0.2×</span><span>3.0×</span></div>
+                            <label for="viscosity">Viscosity</label>
+                            <output id="viscosity-value" for="viscosity" aria-live="off">Air · 15 mm²/s</output>
+                            <input id="viscosity" type="range" min="1" max="15" step="1" value="15" autocomplete="off" aria-describedby="viscosity-help">
+                            <div class="tunnel-scale fluid-endpoints">
+                                <button type="button" id="water" aria-pressed="false">Water</button>
+                                <button type="button" id="air" aria-pressed="true">Air</button>
+                            </div>
+                            <p id="viscosity-help" class="tunnel-note">Only kinematic viscosity changes. The endpoints use values at 20 °C.</p>
                         </div>
                         <div class="tunnel-slider">
                             <label for="streamline-count">Streamlines</label>
@@ -76,7 +83,6 @@
                             <div class="tunnel-scale" aria-hidden="true"><span id="streamline-min"></span><span id="streamline-max"></span></div>
                         </div>
                     </div>
-                    <p id="viscosity-help" class="tunnel-note">Higher viscosity smooths the wake faster.</p>
                 </section>
 
                 <section class="tunnel-panel" aria-labelledby="model-heading">
@@ -117,7 +123,6 @@
                 </section>
             </aside>
         </div>
-        <p class="tunnel-disclosure">The browser solver estimates airflow on a coarse 3D grid. Pressure colors show how local pressure differs from the average at that cross-section.</p>
         <noscript><p>Enable JavaScript to open models and run the wind tunnel.</p></noscript>
     </main>
     <footer class="simulation-footer tunnel-footer"><a class="simulation-home" href="index.html">Back to Home</a></footer>

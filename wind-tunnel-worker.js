@@ -1,4 +1,4 @@
-import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=3';
+import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=4';
 
 let mesh;
 let geometryRevision;

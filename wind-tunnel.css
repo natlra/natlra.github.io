@@ -143,27 +143,28 @@ body {
 .tunnel-pressure {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 12px;
+    color: #e0e0e0;
 }
 
-.tunnel-pressure span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+.pressure-scale {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    row-gap: 3px;
+    width: clamp(132px, 15vw, 184px);
+    font-size: .74rem;
+    line-height: 1.15;
 }
 
-.tunnel-pressure span::before {
+.pressure-scale::before {
     content: '';
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--pressure-color);
+    grid-column: 1 / -1;
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #13ff90, #a7ef53, #ffdd40, #ff8b26, #ff3445);
 }
 
-.pressure-low { --pressure-color: #52de91; }
-.pressure-mid { --pressure-color: #ffd64d; }
-.pressure-high { --pressure-color: #ff5950; }
+.pressure-scale span:last-child { text-align: right; }
 
 .tunnel-options {
     display: grid;
@@ -256,7 +257,7 @@ body {
 
 .tunnel-model-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tunnel-note { margin: 8px 0 0; }
-.tunnel-disclosure { margin: 12px 0 0; }
+.tunnel-disclosure { margin: 0; padding: 0 12px 12px; }
 
 .tunnel-sliders { display: grid; gap: 16px; }
 
@@ -288,6 +289,19 @@ body {
     justify-content: space-between;
     color: #a8a8a8;
     font: .72rem var(--portfolio-font);
+}
+
+.fluid-endpoints button {
+    padding: 3px 10px;
+    min-width: 56px;
+    min-height: 28px;
+    font-size: .79rem;
+}
+
+#viscosity-help {
+    grid-column: 1 / -1;
+    margin: 3px 0 0;
+    line-height: 1.35;
 }
 
 .tunnel-stage.is-drop-target,
@@ -325,11 +339,6 @@ body {
     .tunnel-modes button, .tunnel-toolbar > button { padding-inline: 7px; }
     .tunnel-legend { left: 7px; }
     .tunnel-state { right: 7px; }
-}
-
-@media (min-width: 365px) and (max-width: 475px) {
-    .tunnel-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tunnel-slider:last-child { grid-column: 1 / -1; }
 }
 
 @media (pointer: coarse) {
