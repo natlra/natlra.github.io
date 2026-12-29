@@ -132,12 +132,15 @@ body {
     min-height: 28px;
     padding: 4px 8px;
     pointer-events: none;
-    color: #ddd;
-    font: .73rem var(--portfolio-font);
+    color: #f2f2f2;
+    font: .79rem var(--portfolio-font);
+    background: rgb(16 16 16 / 82%);
+    border-radius: 4px;
 }
 
 .tunnel-legend { left: 12px; }
 .tunnel-state { right: 12px; text-align: right; }
+.tunnel-state:empty { display: none; }
 
 #solve-progress {
     position: absolute;
@@ -306,14 +309,26 @@ body {
 }
 
 .tunnel-method {
-    margin-top: 9px;
-    font-size: .83rem;
-    line-height: 1.4;
+    border-top: 1px solid var(--line);
+    padding: 0 12px;
+    font-size: .92rem;
+    line-height: 1.5;
     color: var(--muted);
 }
 
-.tunnel-method summary { color: #e0e0e0; cursor: pointer; }
+.tunnel-method summary { padding: 10px 0; color: #e0e0e0; cursor: pointer; }
+.tunnel-method summary:hover, .tunnel-method a:hover { color: #fff; }
+.tunnel-method a { color: #eee; text-decoration: underline; text-underline-offset: 3px; }
+.tunnel-method h3 { color: #fafafa; font-size: 1.05rem; margin: 0; }
+.tunnel-method strong { color: #e0e0e0; }
 .tunnel-method p { margin: 7px 0 0; }
+.tunnel-calculations {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 18px 32px;
+    padding: 5px 0 16px;
+}
+.tunnel-sources { padding: 4px 0 14px; border-top: 1px solid var(--line); }
 
 .tunnel-slider {
     display: grid;

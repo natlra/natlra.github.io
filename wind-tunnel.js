@@ -1,6 +1,6 @@
-import { loadMesh } from './wind-tunnel-mesh.js?v=6';
-import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=5';
-import { WindTunnelView } from './wind-tunnel-view.js?v=5';
+import { loadMesh } from './wind-tunnel-mesh.js?v=7';
+import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=6';
+import { WindTunnelView } from './wind-tunnel-view.js?v=6';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -75,7 +75,7 @@ function updateState() {
     progress.hidden = state.hidden || Boolean(flow || flowError);
     byId('flow-legend').hidden = !tunnel || !view || !flow;
     byId('pressure-legend').hidden = !tunnel || !view || !flow;
-    if (flow) byId('stream-count').textContent = `${number.format(flow.ranges.length)} streamlines`;
+    if (flow) byId('stream-count').textContent = `${AIR.mph} mph · ${number.format(flow.ranges.length)} streamlines`;
     let text = '';
     if (flowError) text = flowError;
     else if (!flow || pending || busy) text = 'Solving flow…';
@@ -172,7 +172,7 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js?v=5', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=6', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
             worker.addEventListener('message', ({ data, target }) => {
                 if (target !== worker) return;
@@ -219,7 +219,8 @@ function showResults(results) {
     byId('drag-coefficient').textContent = results?.dragCoefficient?.toFixed(3) ?? '—';
     byId('reynolds-number').textContent = results?.reynoldsNumber.toExponential(1) ?? '—';
     byId('stagnation-pressure').textContent = results?.stagnationPressure.toFixed(0) ?? '—';
-    byId('frontal-area').textContent = results ? `Projected frontal area · ${results.area.toPrecision(3)} m²` : '';
+    byId('frontal-area').textContent = results
+        ? `Frontal area ${results.area.toPrecision(3)} m² · Estimated drag ${Number(results.dragForce.toPrecision(3))} N` : '';
     panel.setAttribute('aria-busy', String(!results && !flowError));
 }
 
@@ -308,7 +309,7 @@ function setMode(next) {
 }
 
 function zoom(factor) {
-    camera.zoom = clamp(camera.zoom * factor, .48, 6);
+    camera.zoom = clamp(camera.zoom * factor, tunnel && mesh === sampleMesh ? .2 : .48, 6);
     scheduleDraw();
 }
 
@@ -453,7 +454,7 @@ new IntersectionObserver(([entry]) => {
     scheduleDraw();
 }).observe(canvas);
 
-byId('inlet-speed').textContent = String(AIR.speed);
+byId('inlet-speed').textContent = `${AIR.mph} mph (${AIR.speed.toFixed(1)} m/s)`;
 countInput.min = String(STREAMLINES.min);
 countInput.max = String(STREAMLINES.max);
 countInput.value = String(STREAMLINES.initial);

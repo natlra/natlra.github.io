@@ -1,4 +1,4 @@
-import { TUNNEL } from './wind-tunnel-flow.js?v=5';
+import { TUNNEL } from './wind-tunnel-flow.js?v=6';
 
 const markerPeriod = 2.35;
 const flowStride = 5 * Float32Array.BYTES_PER_ELEMENT;
@@ -113,16 +113,30 @@ function tunnelGeometry() {
     return { floor: new Float32Array(floor), frame: new Float32Array(frame) };
 }
 
-function cameraMatrix(camera, aspect, tunnel, modelRadius, yOffset) {
+function cameraMatrix(camera, aspect, tunnel, modelRadius, yOffset, halfSize, rotation) {
     const { azimuth, elevation, zoom } = camera;
     const sinA = Math.sin(azimuth), cosA = Math.cos(azimuth);
     const sinE = Math.sin(elevation), cosE = Math.cos(elevation);
     const eye = [sinA * cosE, sinE, cosA * cosE];
     const modelFit = 1.18 * modelRadius;
-    const halfY = (tunnel ? Math.max(2.84, 5.12 / aspect) : Math.max(modelFit, modelFit / aspect)) / zoom;
+    const overview = Math.max(2.84, 5.12 / aspect);
+    let fit = tunnel ? overview : Math.max(modelFit, modelFit / aspect);
+    if (tunnel && yOffset !== 0) {
+        // Frame the grounded car without changing its size on the flow grid.
+        // Project the rotated bounding box onto the camera's vertical axis
+        // so the car still fits when tipped upright or seen from above.
+        let height = 0;
+        for (let i = 0; i < 3; i++) {
+            const j = 3 * i;
+            height += halfSize[i] * Math.abs(cosE * rotation[j + 1]
+                - sinE * (sinA * rotation[j] + cosA * rotation[j + 2]));
+        }
+        fit = Math.max(.82, 1.8 / aspect, 1.28 * height);
+    }
+    const halfY = fit / zoom;
     const halfX = halfY * aspect;
-    // Center the whole tunnel at a distance, then zoom toward the grounded model.
-    const focusY = tunnel && zoom > 1 ? yOffset * (1 - 1 / (zoom * zoom)) : 0;
+    // Pull back toward the tunnel center as the full test section comes into view.
+    const focusY = tunnel ? yOffset * Math.max(0, 1 - (halfY / overview) ** 2.5) : 0;
     const projection = new Float32Array([
         cosA / halfX, -sinA * sinE / halfY, -eye[0] / 12, 0,
         0, cosE / halfY, -eye[1] / 12, 0,
@@ -271,6 +285,7 @@ export class WindTunnelView {
         this.upload(this.normalBuffer, mesh.normals);
         this.meshVertices = mesh.positions.length / 3;
         this.modelRadius = mesh.radius;
+        this.halfSize = mesh.halfSize;
     }
 
     setFlow(flow) {
@@ -346,7 +361,8 @@ export class WindTunnelView {
         }
         gl.viewport(0, 0, width, height);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        const { projection, eye, halfY } = cameraMatrix(camera, width / height, tunnel, this.modelRadius, yOffset);
+        const { projection, eye, halfY } = cameraMatrix(camera, width / height, tunnel,
+            this.modelRadius, yOffset, this.halfSize, rotation);
         this.drawMesh(projection, eye, rotation, tunnel ? yOffset : 0, 1);
         if (!tunnel) return;
 

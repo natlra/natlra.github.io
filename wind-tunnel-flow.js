@@ -1,7 +1,8 @@
 export const STREAMLINES = { min: 10, max: 4096, initial: 4096 };
 export const TUNNEL = { length: 4.48, radius: 1.96 };
-// Sea-level air at 15 °C. SI units throughout the physical conversions.
-export const AIR = { speed: 46, density: 1.225, dynamicViscosity: 1.789e-5 };
+// Relative wind in standard sea-level air at 15 °C. Keep full precision in SI.
+const mph = 65;
+export const AIR = { mph, speed: mph * 0.44704, density: 1.225, dynamicViscosity: 1.789e-5 };
 
 const grid = [97, 43, 43];
 const [nx, ny, nz] = grid;
@@ -406,7 +407,7 @@ function solveFlow(field, progress) {
         dragCoefficient: area > 0 ? force / (dynamicPressure * area) : null,
         reynoldsNumber: AIR.density * AIR.speed * referenceLength / AIR.dynamicViscosity,
         stagnationPressure: dynamicPressure, // inlet total pressure relative to inlet static
-        referenceLength, area
+        referenceLength, area, dragForce: force
     };
     if (!Number.isFinite(peakSquared) || !Number.isFinite(force)) throw new Error('Unstable field');
 

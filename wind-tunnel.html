@@ -10,8 +10,8 @@
     <link rel="stylesheet" href="portfolio-base.css">
     <script src="simulation-navigation.js?v=2" defer></script>
     <link rel="stylesheet" href="toolkit.css?v=4">
-    <link rel="stylesheet" href="wind-tunnel.css?v=6">
-    <script type="module" src="wind-tunnel.js?v=8"></script>
+    <link rel="stylesheet" href="wind-tunnel.css?v=7">
+    <script type="module" src="wind-tunnel.js?v=9"></script>
 </head>
 <body class="simulation-page">
     <main class="tunnel-page">
@@ -34,7 +34,7 @@
                     <div><dt>Max Local Velocity</dt><dd><span id="max-velocity">—</span> <small>m/s</small></dd></div>
                     <div><dt>Drag Coefficient (Cd)</dt><dd id="drag-coefficient">—</dd></div>
                     <div><dt>Reynolds Number</dt><dd id="reynolds-number">—</dd></div>
-                    <div><dt>Stagnation Pressure</dt><dd><span id="stagnation-pressure">—</span> <small>Pa</small></dd></div>
+                    <div><dt>Stagnation Pressure Rise</dt><dd><span id="stagnation-pressure">—</span> <small>Pa</small></dd></div>
                 </dl>
                 <div id="viewport" class="tunnel-stage">
                     <canvas id="tunnel-canvas" tabindex="0" role="group" aria-label="Interactive 3D model" aria-describedby="orbit-help"></canvas>
@@ -57,7 +57,33 @@
                         </div>
                     </div>
                 </div>
-                <p id="flow-disclosure" class="tunnel-disclosure">The browser solver estimates airflow and drag on a coarse 3D grid. Colors compare local pressure with the average at each cross-section.</p>
+                <div id="flow-disclosure">
+                    <p class="tunnel-disclosure">The browser solver estimates airflow and drag on a coarse 3D grid. Colors compare local pressure with the average at each cross-section.</p>
+                    <details class="tunnel-method">
+                        <summary>Calculation details and references</summary>
+                        <div class="tunnel-calculations">
+                            <section>
+                                <h3>Airflow at 65 mph</h3>
+                                <p>With the G35 facing the wind, air slows at the nose and pressure rises. Air speeds up over the roof, where pressure drops. The lower pressure in the wake behind the car contributes to drag.</p>
+                                <p>The inlet speed U is 29.0576 m/s. At 15 °C and sea level, air density ρ is 1.225 kg/m³ and dynamic viscosity μ is 1.789 × 10⁻⁵ Pa·s.</p>
+                                <p><strong>Max local velocity</strong> is the highest speed on the grid after averaging the velocity vectors over the last eight steps.</p>
+                                <p><strong>Stagnation pressure rise</strong> is the pressure gained by bringing the incoming air to rest without losses. At this speed, q = ½ρU² ≈ 517 Pa above inlet static pressure.</p>
+                            </section>
+                            <section>
+                                <h3>Model and drag</h3>
+                                <p id="model-scale"></p>
+                                <p id="frontal-area"></p>
+                                <p><strong>Reynolds number</strong> compares inertia with viscosity. Re = ρUL/μ uses the model’s longest original dimension L, which stays fixed as you rotate it.</p>
+                                <p><strong>Drag coefficient</strong> is Cd = F<sub>D</sub> / (qA). The solver adds pressure and skin friction forces along the wind to estimate drag F<sub>D</sub>. A is the area of the grid model’s silhouette viewed from the inlet.</p>
+                                <p>The 97 × 43 × 43 grid approximates curves and near-wall flow. The wheels stay fixed. A finer grid changed the forward-facing G35’s Cd from 0.441 to 0.458. Use these estimates to compare orientations.</p>
+                            </section>
+                        </div>
+                        <div class="tunnel-sources">
+                            <p>Hucho and Sovran, <a href="https://doi.org/10.1146/annurev.fl.25.010193.002413" target="_blank" rel="noopener noreferrer"><cite>Aerodynamics of Road Vehicles</cite></a> (1993), explain pressure and friction drag in §4.1 and how tunnel size and wheel motion affect results in §5.3.</p>
+                            <p>OpenFOAM’s <a href="https://doc.openfoam.com/2312/tools/post-processing/function-objects/forces/forceCoeffs/" target="_blank" rel="noopener noreferrer">force coefficients</a> and <a href="https://doc.openfoam.com/2312/tools/post-processing/function-objects/field/pressure/" target="_blank" rel="noopener noreferrer">pressure</a> documentation provide the reference definitions. A separate solver runs in this browser.</p>
+                        </div>
+                    </details>
+                </div>
             </section>
 
             <aside class="tunnel-options" aria-label="Model and flow controls">
@@ -72,16 +98,8 @@
                         <input id="streamline-count" type="range" step="1" autocomplete="off">
                         <div class="tunnel-scale" aria-hidden="true"><span id="streamline-min"></span><span id="streamline-max"></span></div>
                     </div>
-                    <p class="tunnel-conditions">Standard air · <span id="inlet-speed"></span> m/s · 15 °C</p>
-                    <details class="tunnel-method">
-                        <summary>Calculation details</summary>
-                        <p id="model-scale"></p>
-                        <p>Air density is 1.225 kg/m³ and dynamic viscosity is 1.789 × 10⁻⁵ Pa·s.</p>
-                        <p>Reynolds number uses the longest original model dimension. Stagnation pressure is the rise above inlet static pressure at the fixed airspeed.</p>
-                        <p>Velocity is the peak speed in the averaged 3D flow. Drag combines pressure and wall friction over the model and uses the frontal area facing the wind.</p>
-                        <p id="frontal-area"></p>
-                        <p>Use these estimates to compare orientations. The grid approximates curves, thin features and near-wall flow.</p>
-                    </details>
+                    <p class="tunnel-conditions"><strong id="inlet-speed"></strong> · Air at 15 °C</p>
+                    <p class="tunnel-note">This is the wind a car meets at 65 mph in still air. A 10 mph headwind would raise the relative speed to 75 mph and increase drag by about 33% if Cd and frontal area stayed the same.</p>
                 </section>
 
                 <section class="tunnel-panel" aria-labelledby="model-heading">

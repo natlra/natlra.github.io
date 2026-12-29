@@ -396,7 +396,9 @@ function normalizeMesh(raw, zUp) {
         }
     }
     if (!surface) throw new Error('The mesh contains no triangles with surface area.');
-    return { positions, normals, triangles: raw.length / 9, radius: scale * Math.sqrt(radiusSquared),
+    const halfSize = size.map(side => .5 * scale * side / span);
+    if (zUp) [halfSize[1], halfSize[2]] = [halfSize[2], halfSize[1]];
+    return { positions, normals, halfSize, triangles: raw.length / 9, radius: scale * Math.sqrt(radiusSquared),
         metersPerUnit, referenceLength: span / 1000 };
 }
 
