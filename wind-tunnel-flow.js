@@ -4,12 +4,12 @@ export const TUNNEL = { length: 4.48, radius: 1.96 };
 const mph = 65;
 export const AIR = { mph, speed: mph * 0.44704, density: 1.225, dynamicViscosity: 1.789e-5 };
 
-const grid = [97, 43, 43];
+// Cross-stream cell faces, including the road, lie on the rendered tunnel walls.
+const grid = [97, 42, 42];
 const [nx, ny, nz] = grid;
 const cell = 2 * TUNNEL.length / (nx - 1);
 const plane = nx * ny;
 const cells = plane * nz;
-const stride = [1, nx, plane];
 const midpoint = grid.map(size => (size - 1) / 2);
 const samples = 145;
 const firstX = -4.38;
@@ -41,7 +41,7 @@ export function modelRotation(x, y, z) {
     ]);
 }
 
-function rasterize(vertices, axis, surface, changes) {
+function rasterize(vertices, axis, surface, changes, grid, stride) {
     const u = (axis + 1) % 3;
     const v = (axis + 2) % 3;
     const au = vertices[u], av = vertices[v];
@@ -65,29 +65,31 @@ function rasterize(vertices, axis, surface, changes) {
             if (depth < -.5 || depth >= grid[axis] - .5) continue;
             surface[row + Math.round(depth) * stride[axis]] = 1;
             const crossing = Math.ceil(depth);
-            if (crossing < grid[axis]) changes[row + crossing * stride[axis]] ^= 1 << axis;
+            if (crossing < grid[axis]) changes[3 * (row + crossing * stride[axis]) + axis] += det < 0 ? 1 : -1;
             hit = true;
         }
     }
     return hit;
 }
 
-function voxelize(positions, rotation, yOffset) {
+function voxelize(positions, grid, cell, midpoint, rayScale = 1) {
+    const [nx, ny, nz] = grid;
+    const plane = nx * ny, cells = plane * nz;
+    const stride = [1, nx, plane];
     const surface = new Uint8Array(cells);
-    const changes = new Uint8Array(cells);
+    const changes = new Int8Array(3 * cells);
     const vertices = new Float64Array(9);
-    const [a, b, c, d, e, f, g, h, j] = rotation;
     for (let i = 0; i < positions.length; i += 9) {
         for (let corner = 0; corner < 9; corner += 3) {
             const x = positions[i + corner], y = positions[i + corner + 1], z = positions[i + corner + 2];
             // Shift sample rays slightly off grid-aligned triangle edges.
-            vertices[corner] = (a * x + d * y + g * z) / cell + midpoint[0] + .00013;
-            vertices[corner + 1] = (b * x + e * y + h * z + yOffset) / cell + midpoint[1] + .00031;
-            vertices[corner + 2] = (c * x + f * y + j * z) / cell + midpoint[2] + .00047;
+            vertices[corner] = x / cell + midpoint[0] + .00013 * rayScale;
+            vertices[corner + 1] = y / cell + midpoint[1] + .00031 * rayScale;
+            vertices[corner + 2] = z / cell + midpoint[2] + .00047 * rayScale;
         }
-        const hitX = rasterize(vertices, 0, surface, changes);
-        const hitY = rasterize(vertices, 1, surface, changes);
-        const hitZ = rasterize(vertices, 2, surface, changes);
+        const hitX = rasterize(vertices, 0, surface, changes, grid, stride);
+        const hitY = rasterize(vertices, 1, surface, changes, grid, stride);
+        const hitZ = rasterize(vertices, 2, surface, changes, grid, stride);
         if (!hitX && !hitY && !hitZ) {
             const x = Math.round((vertices[0] + vertices[3] + vertices[6]) / 3);
             const y = Math.round((vertices[1] + vertices[4] + vertices[7]) / 3);
@@ -102,15 +104,18 @@ function voxelize(positions, rotation, yOffset) {
     const votes = new Uint8Array(cells);
     for (let axis = 0; axis < 3; axis++) {
         const u = (axis + 1) % 3, v = (axis + 2) % 3;
-        const bit = 1 << axis, step = stride[axis];
+        const step = stride[axis];
         for (let j = 0; j < grid[u]; j++) for (let k = 0; k < grid[v]; k++) {
             const first = j * stride[u] + k * stride[v], end = first + grid[axis] * step;
-            let parity = 0;
-            for (let i = first; i < end; i += step) parity ^= changes[i] & bit;
-            if (parity) continue; // Open scanline; defer to the other axes.
+            // Overlapping closed parts with consistent normals form a union.
+            // Use parity on inconsistently wound rays, skip open rays.
+            let net = 0;
+            for (let i = first; i < end; i += step) net += changes[i * 3 + axis];
+            if (net & 1) continue;
+            let winding = 0;
             for (let i = first; i < end; i += step) {
-                parity ^= changes[i] & bit;
-                if (parity) votes[i]++;
+                winding += changes[i * 3 + axis];
+                if (net ? winding & 1 : winding) votes[i]++;
             }
         }
     }
@@ -153,50 +158,145 @@ function voxelize(positions, rotation, yOffset) {
 }
 
 
+// Measure the silhouette independently from the fluid grid. Scanline spans
+// form a union, so overlapping parts count only once in the reference area.
+function projectedArea(points, min, max) {
+    const n = 1024, spacing = Math.max(max[1] - min[1], max[2] - min[2]) / n;
+    if (!(spacing > 0)) return 0;
+    const pixels = new Uint8Array(n * n);
+    const y = new Float64Array(3), z = new Float64Array(3);
+    for (let i = 0; i < points.length; i += 9) {
+        for (let a = 0; a < 3; a++) {
+            y[a] = (points[i + 3 * a + 1] - min[1]) / spacing - .5;
+            z[a] = (points[i + 3 * a + 2] - min[2]) / spacing - .5;
+        }
+        const end = Math.max(y[0], y[1], y[2]);
+        for (let row = Math.ceil(Math.min(y[0], y[1], y[2])); row < end; row++) {
+            let left = n, right = 0;
+            for (let a = 0, b = 2; a < 3; b = a++) {
+                if ((y[a] > row) === (y[b] > row)) continue;
+                const col = z[a] + (z[b] - z[a]) * (row - y[a]) / (y[b] - y[a]);
+                left = Math.min(left, col);
+                right = Math.max(right, col);
+            }
+            if (left < right) pixels.fill(1, row * n + Math.ceil(left), row * n + Math.ceil(right));
+        }
+    }
+    let count = 0;
+    for (const value of pixels) count += value;
+    return count * spacing ** 2;
+}
+
+function geometry(positions, rotation, yOffset) {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const points = new Float32Array(positions.length);
+    for (let i = 0; i < positions.length; i += 3) {
+        const x = positions[i], y = positions[i + 1], z = positions[i + 2];
+        for (let k = 0; k < 3; k++) {
+            points[i + k] = rotation[k] * x + rotation[3 + k] * y + rotation[6 + k] * z + (k === 1 ? yOffset : 0);
+            min[k] = Math.min(min[k], points[i + k]);
+            max[k] = Math.max(max[k], points[i + k]);
+        }
+    }
+    const ax = new Float32Array(cells).fill(1);
+    const ay = new Float32Array(cells).fill(1);
+    const az = new Float32Array(cells).fill(1);
+    const solid = new Uint8Array(cells);
+    if (!points.length) return { ax, ay, az, solid, projected: 0 };
+    const projected = projectedArea(points, min, max);
+    // Refine only the model bounds. Cap scratch space for large rotated
+    // objects on mobile, keeping an even sampling count for half cells.
+    const first = min.map((v, a) => Math.floor(v / cell + midpoint[a] + .5) - 1);
+    const span = max.map((v, a) => Math.floor(v / cell + midpoint[a] + .5) + 2 - first[a]);
+    const volume = span[0] * span[1] * span[2];
+    const subdivisions = [8, 6, 4].find(n => volume * n ** 3 <= 6_000_000) ?? 2;
+    const size = span.map(length => length * subdivisions);
+    const center = first.map((v, a) => (midpoint[a] - v + .5) * subdivisions - .5);
+    const fine = voxelize(points, size, cell / subdivisions, center);
+    const [sx, sy, sz] = size;
+    const n = subdivisions, half = n / 2, divisor = n ** 3;
+    const blocked = new Uint16Array(cells);
+    // Each staggered velocity represents a box centered on a grid face.
+    // Count obstructed subcells in that box, shared by the two pressure cells.
+    const bx = new Uint16Array(cells), by = new Uint16Array(cells), bz = new Uint16Array(cells);
+    for (let z = 0, j = 0; z < sz; z++) {
+        const gz = first[2] + Math.floor(z / n);
+        for (let y = 0; y < sy; y++) {
+            const gy = first[1] + Math.floor(y / n);
+            for (let x = 0; x < sx; x++, j++) {
+                if (!fine[j] || gy < 0 || gy >= ny) continue;
+                const i = first[0] + Math.floor(x / n) + gy * nx + gz * plane;
+                blocked[i]++;
+                bx[x % n < half ? i - 1 : i]++;
+                if (gy > 0 || y % n >= half) by[y % n < half ? i - nx : i]++;
+                bz[z % n < half ? i - plane : i]++;
+            }
+        }
+    }
+    for (let i = 0; i < cells; i++) {
+        ax[i] = 1 - bx[i] / divisor;
+        ay[i] = 1 - by[i] / divisor;
+        az[i] = 1 - bz[i] / divisor;
+        if (blocked[i] >= divisor / 2) solid[i] = 1;
+    }
+    // A sheet thinner than one cell can otherwise act like a porous screen.
+    // Where there is no resolved interior nearby, retain one impermeable
+    // layer using the same surface rasterizer at the flow resolution.
+    let coarse;
+    for (let i = 0; i < cells; i++) {
+        if (!blocked[i] || solid[i]) continue;
+        const y = Math.floor(i / nx) % ny;
+        let resolved = false;
+        for (let dz = -1; dz <= 1 && !resolved; dz++) {
+            for (let dy = -1; dy <= 1 && !resolved; dy++) {
+                if (y + dy < 0 || y + dy >= ny) continue;
+                const j = i + dy * nx + dz * plane;
+                resolved = blocked[j - 1] >= divisor / 2 || blocked[j] >= divisor / 2 || blocked[j + 1] >= divisor / 2;
+            }
+        }
+        if (resolved) continue;
+        coarse ??= voxelize(points, grid, cell, midpoint, 1 / subdivisions);
+        if (!coarse[i]) continue;
+        solid[i] = 1;
+        ax[i] = ax[i - 1] = az[i] = az[i - plane] = ay[i] = 0;
+        if (y) ay[i - nx] = 0;
+    }
+    return { ax, ay, az, solid, projected };
+}
+
 export function buildField(positions, rotation, yOffset, metersPerUnit, referenceLength) {
-    const solid = voxelize(positions, rotation, yOffset);
-    const neighbors = new Uint8Array(cells);
+    const { ax, ay, az, solid, projected } = geometry(positions, rotation, yOffset);
+    const neighbors = new Uint16Array(cells);
     const invCount = new Float32Array(cells);
     const active = new Int32Array(cells);
     const walls = [];
-    let fluidCount = 0, frontalCells = 0;
-    for (let z = 0, i = 0; z < nz; z++) {
-        for (let y = 0; y < ny; y++) {
-            let obstructed = false;
-            for (let x = 0; x < nx; x++, i++) {
-                if (solid[i]) {
-                    obstructed = true;
-                    continue;
-                }
-                let mask = 0, count = 0;
-                if (x < nx - 1 && !solid[i + 1]) { mask |= 1; count++; }
-                if (x > 0 && !solid[i - 1]) { mask |= 2; count++; }
-                if (y < ny - 1 && !solid[i + nx]) { mask |= 4; count++; }
-                if (y > 0 && !solid[i - nx]) { mask |= 8; count++; }
-                if (z < nz - 1 && !solid[i + plane]) { mask |= 16; count++; }
-                if (z > 0 && !solid[i - plane]) { mask |= 32; count++; }
-                // An open outlet fixes the pressure gauge. The inlet flux is prescribed.
-                if (x === nx - 1) { mask |= 64; count++; }
-                if (x === 0) mask |= 128;
-                neighbors[i] = mask;
-                if (count) {
-                    invCount[i] = 1 / count;
-                    active[fluidCount++] = i;
-                    // Only model faces contribute to drag. Tunnel walls are slip
-                    // boundaries and the reference area is the projected silhouette.
-                    if (mask !== 63) {
-                        const faces = (x < nx - 1 && solid[i + 1] ? 1 : 0) | (x && solid[i - 1] ? 2 : 0)
-                            | (y < ny - 1 && solid[i + nx] ? 4 : 0) | (y && solid[i - nx] ? 8 : 0)
-                            | (z < nz - 1 && solid[i + plane] ? 16 : 0) | (z && solid[i - plane] ? 32 : 0);
-                        if (faces) walls.push({ i, faces });
-                    }
-                }
+    let fluidCount = 0;
+    for (let z = 0, i = 0; z < nz; z++) for (let y = 0; y < ny; y++) {
+        for (let x = 0; x < nx; x++, i++) {
+            const xp = ax[i], xm = x ? ax[i - 1] : 1;
+            const yp = y < ny - 1 ? ay[i] : 0, ym = y ? ay[i - nx] : 0;
+            const zp = z < nz - 1 ? az[i] : 0, zm = z ? az[i - plane] : 0;
+            const weight = xp + (x ? xm : 0) + yp + ym + zp + zm;
+            if (!weight) continue;
+            let mask = (xp ? (x === nx - 1 ? 64 : 1) : 0) | (xm ? (x ? 2 : 128) : 0)
+                | (yp ? 4 : 0) | (ym ? 8 : 0) | (zp ? 16 : 0) | (zm ? 32 : 0);
+            const dx = xm - xp, dy = (y ? ym : 1) - (y < ny - 1 ? yp : 1);
+            const dz = (z ? zm : 1) - (z < nz - 1 ? zp : 1);
+            if (weight < 6 && (xp < 1 || xm < 1 || (yp < 1 && y < ny - 1) || (ym < 1 && y)
+                || (zp < 1 && z < nz - 1) || (zm < 1 && z))) {
+                mask |= 256;
+                const area = Math.hypot(dx, dy, dz);
+                if (area) walls.push({ i, ax: dx, ay: dy, az: dz, area });
             }
-            if (obstructed) frontalCells++;
+            neighbors[i] = mask;
+            invCount[i] = 1 / weight;
+            active[fluidCount++] = i;
         }
     }
-    return { solid, neighbors, invCount, active: active.subarray(0, fluidCount), walls, frontalCells,
-        cellMeters: cell * metersPerUnit, referenceLength };
+    const opening = new Float64Array(nx);
+    for (let i = 0; i < cells; i++) opening[i % nx] += ax[i];
+    return { solid, ax, ay, az, opening, neighbors, invCount, active: active.subarray(0, fluidCount), walls,
+        area: projected * metersPerUnit ** 2, cellMeters: cell * metersPerUnit, referenceLength };
 }
 
 function clamp(value, min, max) {
@@ -223,16 +323,39 @@ function incomingX(mask, u, i) {
     return mask & 2 ? u[i - 1] : mask & 128 ? 1 : 0;
 }
 
+// The inlet fixes the volume flow through every cross-section. Relaxation
+// alone converges slowly for pressure errors spanning the tunnel length.
+// Solve this 1D part of the pressure equation directly, from the outlet
+// back to the inlet, using each section's total open area.
+function balanceFlux({ ax, opening }, u, pressure) {
+    const flux = new Float64Array(nx);
+    for (let i = 0; i < cells; i += nx) {
+        for (let x = 0; x < nx - 1; x++) {
+            const j = i + x;
+            flux[x] += ax[j] * (u[j] + pressure[j] - pressure[j + 1]);
+        }
+        flux[nx - 1] += u[i + nx - 1] + pressure[i + nx - 1];
+    }
+    let change = 0;
+    for (let x = nx - 1; x >= 0; x--) {
+        change += (ny * nz - flux[x]) / opening[x];
+        flux[x] = change;
+    }
+    for (let i = 0; i < cells; i++) pressure[i] += flux[i % nx];
+}
+
 function project(field, u, v, w, divergence, pressure, passes) {
-    const { active, neighbors, invCount } = field;
+    const { active, neighbors, invCount, ax, ay, az } = field;
     for (const i of active) {
         const mask = neighbors[i];
-        divergence[i] = u[i] - incomingX(mask, u, i) + v[i] - (mask & 8 ? v[i - nx] : 0)
-            + w[i] - (mask & 32 ? w[i - plane] : 0);
+        divergence[i] = ax[i] * u[i] - (mask & 2 ? ax[i - 1] * u[i - 1] : mask & 128 ? 1 : 0)
+            + ay[i] * v[i] - (mask & 8 ? ay[i - nx] * v[i - nx] : 0)
+            + az[i] * w[i] - (mask & 32 ? az[i - plane] * w[i - plane] : 0);
     }
 
-    // Solve div(u) = Laplacian(p) for the pressure correction on the voxel cells.
+    // Use the same fluid fractions in the divergence, pressure operator and force.
     for (let pass = 0; pass < passes; pass++) {
+        if (pass % 15 === 0) balanceFlux(field, u, pressure);
         let residual = 0;
         for (let a = 0; a < active.length; a++) {
             const i = active[a];
@@ -243,12 +366,12 @@ function project(field, u, v, w, divergence, pressure, passes) {
                     + pressure[i + plane] + pressure[i - plane];
             } else {
                 sum = 0;
-                if (mask & 1) sum += pressure[i + 1];
-                if (mask & 2) sum += pressure[i - 1];
-                if (mask & 4) sum += pressure[i + nx];
-                if (mask & 8) sum += pressure[i - nx];
-                if (mask & 16) sum += pressure[i + plane];
-                if (mask & 32) sum += pressure[i - plane];
+                if (mask & 1) sum += ax[i] * pressure[i + 1];
+                if (mask & 2) sum += ax[i - 1] * pressure[i - 1];
+                if (mask & 4) sum += ay[i] * pressure[i + nx];
+                if (mask & 8) sum += ay[i - nx] * pressure[i - nx];
+                if (mask & 16) sum += az[i] * pressure[i + plane];
+                if (mask & 32) sum += az[i - plane] * pressure[i - plane];
             }
             const correction = (sum - divergence[i]) * invCount[i] - pressure[i];
             pressure[i] += 1.76 * correction;
@@ -257,6 +380,7 @@ function project(field, u, v, w, divergence, pressure, passes) {
         if (residual < active.length * 1e-12) break;
     }
 
+    balanceFlux(field, u, pressure);
     // Velocities are stored on the positive face of each cell. Blocked faces stay at zero flux.
     for (const i of active) {
         const mask = neighbors[i], here = pressure[i];
@@ -283,25 +407,24 @@ function wallFriction(speed, nu) {
 
 function wallStress(field, u, v, w, uNext, vNext, wNext, nu, dt) {
     let drag = 0;
-    for (const { i, faces } of field.walls) {
+    for (const { i, ax, ay, az, area } of field.walls) {
         const mask = field.neighbors[i];
         const x = .5 * (u[i] + incomingX(mask, u, i));
         const y = .5 * (v[i] + (mask & 8 ? v[i - nx] : 0));
         const z = .5 * (w[i] + (mask & 32 ? w[i - plane] : 0));
-        const sx = faces & 3 ? wallFriction(Math.hypot(y, z), nu) * ((faces & 3) === 3 ? 2 : 1) : 0;
-        const sy = faces & 12 ? wallFriction(Math.hypot(x, z), nu) * ((faces & 12) === 12 ? 2 : 1) : 0;
-        const sz = faces & 48 ? wallFriction(Math.hypot(x, y), nu) * ((faces & 48) === 48 ? 2 : 1) : 0;
-        // Split the resisting shear between the two faces of each staggered component.
-        const dx = .5 * dt * (sy + sz) * x;
-        const dy = .5 * dt * (sx + sz) * y;
-        const dz = .5 * dt * (sx + sy) * z;
+        const dot = (ax * x + ay * y + az * z) / (area * area);
+        const tx = x - dot * ax, ty = y - dot * ay, tz = z - dot * az;
+        const scale = wallFriction(Math.hypot(tx, ty, tz), nu) * area;
+        const dx = .5 * dt * scale * tx;
+        const dy = .5 * dt * scale * ty;
+        const dz = .5 * dt * scale * tz;
         if (mask & 1) uNext[i] -= dx;
         if (mask & 2) uNext[i - 1] -= dx;
         if (mask & 4) vNext[i] -= dy;
         if (mask & 8) vNext[i - nx] -= dy;
         if (mask & 16) wNext[i] -= dz;
         if (mask & 32) wNext[i - plane] -= dz;
-        drag += (sy + sz) * x;
+        drag += scale * tx;
     }
     return drag;
 }
@@ -320,7 +443,7 @@ function laplacian(component, i, mask, inletValue) {
 }
 
 function solveFlow(field, progress) {
-    const { active, neighbors, walls, cellMeters, referenceLength, frontalCells } = field;
+    const { active, neighbors, walls, cellMeters, referenceLength, area } = field;
     let u = new Float32Array(cells), v = new Float32Array(cells), w = new Float32Array(cells);
     let uNext = new Float32Array(cells), vNext = new Float32Array(cells), wNext = new Float32Array(cells);
     const pressure = new Float32Array(cells), divergence = new Float32Array(cells);
@@ -336,7 +459,7 @@ function solveFlow(field, progress) {
     const nu = AIR.dynamicViscosity / (AIR.density * AIR.speed * cellMeters);
     const dt = Math.min(.95, .06 / nu);
     const diffusion = dt * nu;
-    const steps = 52, averageSteps = 8;
+    const steps = 112, averageSteps = 16;
     let shear = 0;
     for (let time = 0; time < steps; time++) {
         for (let a = 0; a < active.length; a++) {
@@ -372,7 +495,7 @@ function solveFlow(field, progress) {
         }
         const friction = wallStress(field, u, v, w, uNext, vNext, wNext, nu, dt);
         const averaging = time >= steps - averageSteps;
-        project(field, uNext, vNext, wNext, divergence, pressure, averaging ? 48 : 15);
+        project(field, uNext, vNext, wNext, divergence, pressure, averaging ? 24 : 10);
         [u, uNext] = [uNext, u];
         [v, vNext] = [vNext, v];
         [w, wNext] = [wNext, w];
@@ -389,25 +512,25 @@ function solveFlow(field, progress) {
         }
     }
 
-    // Integrate the unshifted pressure on the windward and leeward voxel
-    // faces. Using the color field here would remove part of the drag.
+    // Differences of the open fractions give the signed projected wall
+    // area in cell units. Integrate pressure before any color normalization.
     let normal = 0, peakSquared = 0;
-    for (const { i, faces } of walls) {
-        if (faces & 1) normal += meanPressure[i];
-        if (faces & 2) normal -= meanPressure[i];
-    }
+    for (const { i, ax } of walls) normal += meanPressure[i] * ax;
     for (const i of active) {
+        // Report the peak only in the air region available to the tracers.
+        if (field.solid[i]) continue;
         peakSquared = Math.max(peakSquared, axial[i] ** 2 + vertical[i] ** 2 + lateral[i] ** 2);
     }
     const dynamicPressure = .5 * AIR.density * AIR.speed ** 2;
-    const area = frontalCells * cellMeters ** 2;
-    const force = (normal + shear) * AIR.density * AIR.speed ** 2 * cellMeters ** 2;
+    const forceScale = AIR.density * AIR.speed ** 2 * cellMeters ** 2;
+    const pressureDrag = normal * forceScale, frictionDrag = shear * forceScale;
+    const force = pressureDrag + frictionDrag;
     const results = {
         maxVelocity: AIR.speed * Math.sqrt(peakSquared),
         dragCoefficient: area > 0 ? force / (dynamicPressure * area) : null,
         reynoldsNumber: AIR.density * AIR.speed * referenceLength / AIR.dynamicViscosity,
         stagnationPressure: dynamicPressure, // inlet total pressure relative to inlet static
-        referenceLength, area, dragForce: force
+        referenceLength, area, dragForce: force, pressureDrag, frictionDrag
     };
     if (!Number.isFinite(peakSquared) || !Number.isFinite(force)) throw new Error('Unstable field');
 
@@ -416,6 +539,7 @@ function solveFlow(field, progress) {
     const reference = new Float64Array(nx);
     const planeFluid = new Uint32Array(nx);
     for (const i of active) {
+        if (field.solid[i]) continue;
         const x = i % nx;
         reference[x] += meanPressure[i];
         planeFluid[x]++;

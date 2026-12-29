@@ -1,4 +1,4 @@
-import { TUNNEL } from './wind-tunnel-flow.js?v=6';
+import { TUNNEL } from './wind-tunnel-flow.js?v=7';
 
 const markerPeriod = 2.35;
 const flowStride = 5 * Float32Array.BYTES_PER_ELEMENT;

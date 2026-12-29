@@ -1,6 +1,6 @@
 import { loadMesh } from './wind-tunnel-mesh.js?v=7';
-import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=6';
-import { WindTunnelView } from './wind-tunnel-view.js?v=6';
+import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=7';
+import { WindTunnelView } from './wind-tunnel-view.js?v=7';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('tunnel-canvas');
@@ -109,7 +109,7 @@ function floorOffset() {
     for (let i = 0; i < xyz.length; i += 3) {
         bottom = Math.min(bottom, rotation[1] * xyz[i] + rotation[4] * xyz[i + 1] + rotation[7] * xyz[i + 2]);
     }
-    return -TUNNEL.radius + .02 - bottom;
+    return -TUNNEL.radius - bottom;
 }
 
 function requestFlow(clear = false, rotating = false) {
@@ -172,7 +172,7 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js?v=6', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=7', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
             worker.addEventListener('message', ({ data, target }) => {
                 if (target !== worker) return;
@@ -221,6 +221,8 @@ function showResults(results) {
     byId('stagnation-pressure').textContent = results?.stagnationPressure.toFixed(0) ?? '—';
     byId('frontal-area').textContent = results
         ? `Frontal area ${results.area.toPrecision(3)} m² · Estimated drag ${Number(results.dragForce.toPrecision(3))} N` : '';
+    byId('drag-components').textContent = results
+        ? `Pressure drag ${Number(results.pressureDrag.toPrecision(3))} N · Skin friction ${Number(results.frictionDrag.toPrecision(3))} N` : '';
     panel.setAttribute('aria-busy', String(!results && !flowError));
 }
 
