@@ -1,4 +1,4 @@
-import { TUNNEL } from './wind-tunnel-flow.js?v=8';
+import { TUNNEL } from './wind-tunnel-flow.js?v=9';
 
 const markerPeriod = 2.35;
 const flowStride = 5 * Float32Array.BYTES_PER_ELEMENT;
@@ -328,7 +328,7 @@ export class WindTunnelView {
     setFlow(flow) {
         this.flowBatches = [];
         this.inlets = flow ? flow.inlets.length / 4 : 0;
-        if (!flow) return;
+        if (!this.inlets) return;
         this.inletDensityY = inletDensity(flow.inlets, 1);
         this.inletDensityZ = inletDensity(flow.inlets, 2);
         const gl = this.gl;

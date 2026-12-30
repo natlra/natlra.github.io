@@ -7,12 +7,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>PDF Combiner</title>
-<link rel="stylesheet" href="../../portfolio-base.css">
+<link rel="stylesheet" href="../../portfolio-base.css?v=2">
 <script src="../../simulation-navigation.js?v=2" defer></script>
 <link rel="stylesheet" href="toolkit.css?v=4">
 <script type="module" src="pdf-combiner.js?v=2"></script>
 </head>
-<body class="pdf-tool-page">
+<body class="pdf-tool-page simulation-page">
+<div class="simulation-content">
 <header class="top">
   <div class="nav"><h1>PDF Combiner</h1><nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="pdf" data-preview></nav></div>
   <div class="actions"><button id="add" type="button">Add PDFs</button><button id="merge" class="primary" type="button" disabled>Preview merged PDF</button><button id="download" type="button" disabled>Download PDF</button></div>
@@ -34,6 +35,7 @@
   </div>
   <p id="status" class="pdf-status" role="status"></p>
 </main>
+</div>
 <footer class="home-footer"><a class="simulation-home" href="../../index.html">Back to Home</a></footer>
 <input id="files" type="file" accept=".pdf,application/pdf" multiple hidden>
 </body>

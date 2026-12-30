@@ -1,4 +1,4 @@
-import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=8';
+import { buildField, traceStreamlines } from './wind-tunnel-flow.js?v=9';
 
 let mesh;
 let wheelSet;
@@ -20,8 +20,13 @@ self.onmessage = ({ data }) => {
             field = data.unrotated && originalField?.road === road && originalField.turbulence === turbulence
                 ? originalField
                 : buildField(mesh, data.rotation, data.yOffset, data.metersPerUnit, data.referenceLength,
-                    { road, turbulence, rolling: road ? wheelSet : null });
+                    { road, turbulence, rolling: road ? wheelSet : null, speed: data.speed });
             if (data.unrotated) originalField = field;
+        }
+        // Speed changes the Reynolds number, but the grid and wheel geometry can be reused.
+        if (field.speed !== data.speed) {
+            field.speed = data.speed;
+            field.solution = null;
         }
         const flow = traceStreamlines(field, data.count, progress => {
             self.postMessage({ id: data.id, progress });

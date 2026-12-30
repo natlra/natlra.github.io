@@ -10,7 +10,32 @@ button, input, select, textarea, option, code, kbd, samp {
 .simulation-page {
     display: flex;
     flex-direction: column;
-    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
+}
+
+/* Scroll the workspace above the footer so controls never sit underneath it. */
+.simulation-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
+.simulation-content > * { flex-shrink: 0; }
+
+/* Keep the drawing area visible on short screens. The tool rails scroll independently. */
+.simulation-content > .workbench { min-height: 320px; }
+
+@media (max-width: 630px) {
+    .simulation-content > .workbench { flex: none; }
+}
+
+.simulation-page > footer {
+    flex-shrink: 0;
+    padding: 6px max(16px, env(safe-area-inset-right))
+             max(6px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .simulation-navigation {
@@ -84,8 +109,6 @@ button, input, select, textarea, option, code, kbd, samp {
 .simulation-home:focus-visible { outline: 2px solid #f3f3f3; outline-offset: 2px; }
 
 .simulation-footer {
-    margin-top: auto;
-    padding: 10px 0 0;
     text-align: left;
 }
 

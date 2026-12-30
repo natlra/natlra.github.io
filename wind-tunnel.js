@@ -1,6 +1,6 @@
 import { loadMesh } from './wind-tunnel-mesh.js?v=7';
-import { STREAMLINES, TUNNEL, AIR, modelRotation } from './wind-tunnel-flow.js?v=8';
-import { WindTunnelView } from './wind-tunnel-view.js?v=8';
+import { STREAMLINES, TUNNEL, metersPerSecond, modelRotation } from './wind-tunnel-flow.js?v=9';
+import { WindTunnelView } from './wind-tunnel-view.js?v=9';
 import { detectWheels } from './wind-tunnel-wheels.js?v=1';
 
 const byId = id => document.getElementById(id);
@@ -9,6 +9,7 @@ const state = byId('flow-state');
 const progress = byId('solve-progress');
 const message = byId('viewport-message');
 const fileInput = byId('model-file');
+const speedInput = byId('wind-speed');
 const countInput = byId('streamline-count');
 const rotationInputs = ['rotation-x', 'rotation-y', 'rotation-z'].map(byId);
 const rotationSliders = ['rotation-x-slider', 'rotation-y-slider', 'rotation-z-slider'].map(byId);
@@ -16,6 +17,7 @@ const pauseButton = byId('pause-flow');
 const roadToggle = byId('rolling-road');
 const turbulenceToggle = byId('turbulence');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+const stackedLayout = matchMedia('(max-width: 760px)');
 const number = new Intl.NumberFormat();
 const defaultCamera = { azimuth: .22, elevation: .29, zoom: 1 };
 const camera = { ...defaultCamera };
@@ -25,6 +27,7 @@ const angles = [0, 0, 0];
 let mesh;
 let sampleMesh;
 let tunnel = true;
+let speed;
 let rotation = modelRotation(...angles);
 let yOffset = 0;
 let geometryRevision = 0;
@@ -41,7 +44,7 @@ let loadId = 0;
 let flowId = 0;
 let busy = false;
 let flowFrame = 0;
-let rotationTimer = 0;
+let solveTimer = 0;
 let pending;
 let worker;
 let workerMesh;
@@ -59,8 +62,7 @@ function scheduleDraw() {
 function draw(time) {
     frame = 0;
     if (!view || !mesh || !stageVisible || document.hidden) return;
-    const speed = AIR.speed;
-    const moving = tunnel && flow && !paused;
+    const moving = tunnel && speed > 0 && flow && !paused;
     // Slow the animation to keep individual tracers visible at full density.
     if (moving && lastTime) {
         const distance = Math.min(.15, (time - lastTime) / 1000) * speed * .045;
@@ -81,17 +83,20 @@ function draw(time) {
 function updateState() {
     state.hidden = !tunnel || !view || !mesh;
     progress.hidden = state.hidden || Boolean(flow?.results || flowError);
-    byId('flow-legend').hidden = !tunnel || !view || !flow;
-    byId('pressure-legend').hidden = !tunnel || !view || !flow;
-    if (flow) byId('stream-count').textContent = `${AIR.mph} mph · ${number.format(flow.ranges.length)} streamlines`;
+    const hasFlow = speed > 0 && !!flow;
+    byId('flow-legend').hidden = !tunnel || !view || !hasFlow;
+    byId('pressure-legend').hidden = !tunnel || !view || !hasFlow;
+    if (hasFlow) byId('stream-count').textContent = `${speedInput.value} mph · ${number.format(flow.ranges.length)} streamlines`;
     let text = '';
     if (flowError) text = flowError;
+    else if (speed === 0) text = 'Still air · 0 mph';
     else if (flow && !flow.results) text = 'Preview · Solving…';
     else if (!flow || pending || busy) text = 'Solving flow…';
     else if (paused) text = 'Paused';
     if (state.textContent !== text) state.textContent = text;
     pauseButton.textContent = paused ? 'Resume flow' : 'Pause flow';
-    pauseButton.disabled = !view || !flow || Boolean(flowError);
+    pauseButton.disabled = !view || !hasFlow || Boolean(flowError);
+    countInput.disabled = !view || speed === 0;
 }
 
 function startView() {
@@ -105,7 +110,7 @@ function startView() {
         message.hidden = false;
         message.textContent = 'Enable WebGL in your browser to view the 3D model.';
     }
-    for (const control of [byId('reset-view'), byId('reset-rotation'), countInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
+    for (const control of [byId('reset-view'), byId('reset-rotation'), speedInput, ...rotationInputs, ...rotationSliders]) control.disabled = !view;
     canvas.tabIndex = view ? 0 : -1;
     updateState();
     scheduleDraw();
@@ -127,18 +132,21 @@ function updateRoad() {
     roadToggle.disabled = !available || !angles.every(angle => angle % 360 === 0);
     if (!available) return;
     const radius = mesh.wheels[0].radius * mesh.metersPerUnit;
-    const rpm = Math.round(60 * AIR.speed / (2 * Math.PI * radius));
+    const rpm = Math.round(60 * speed / (2 * Math.PI * radius));
     byId('road-state').textContent = roadToggle.disabled ? 'Reset rotation to use the rolling road.'
-        : roadToggle.checked ? `Belt ${AIR.speed.toFixed(1)} m/s · Wheels ${rpm} rpm` : 'Fixed wheels · Slip floor';
+        : roadToggle.checked ? `Belt ${speed.toFixed(1)} m/s · Wheels ${rpm} rpm` : 'Fixed wheels · Slip floor';
 }
 
-function requestFlow(clear = false, rotating = false) {
-    clearTimeout(rotationTimer);
+function requestFlow({ rebuild = false, speedChanged = false, debounce = false } = {}) {
+    clearTimeout(solveTimer);
     flowError = '';
-    if (clear) {
+    if (rebuild) {
         geometryRevision++;
-        updateRoad();
         yOffset = floorOffset();
+        roadTravel = 0;
+    }
+    if (rebuild || speedChanged) {
+        updateRoad();
         if (busy) {
             worker.terminate();
             worker = null;
@@ -152,7 +160,7 @@ function requestFlow(clear = false, rotating = false) {
         showResults(null);
         view?.setFlow(null);
         phase = 0;
-        roadTravel = 0;
+        lastTime = 0;
         flowId++;
         pending = null;
     }
@@ -160,6 +168,7 @@ function requestFlow(clear = false, rotating = false) {
         pending = {
             id: ++flowId,
             geometryRevision,
+            speed,
             rotation,
             yOffset,
             unrotated: angles.every(angle => angle % 360 === 0),
@@ -169,7 +178,7 @@ function requestFlow(clear = false, rotating = false) {
             referenceLength: mesh.referenceLength,
             count: countInput.valueAsNumber
         };
-        if (rotating) rotationTimer = setTimeout(queueFlow, 150);
+        if (debounce) solveTimer = setTimeout(queueFlow, 150);
         else queueFlow();
     }
     updateState();
@@ -199,7 +208,7 @@ function sendFlow() {
     if (!pending || !view) return;
     try {
         if (!worker) {
-            worker = new Worker(new URL('./wind-tunnel-worker.js?v=8', import.meta.url), { type: 'module' });
+            worker = new Worker(new URL('./wind-tunnel-worker.js?v=9', import.meta.url), { type: 'module' });
             worker.addEventListener('error', workerFailed);
             worker.addEventListener('message', ({ data, target }) => {
                 if (target !== worker) return;
@@ -245,6 +254,20 @@ function sendFlow() {
     }
 }
 
+// On phones keep the speed control beside the visible result when the panels stack.
+function placeSpeedControl() {
+    const anchor = stackedLayout.matches ? byId('viewport') : document.querySelector('#flow-panel .tunnel-panel-heading');
+    anchor.after(speedInput.parentElement);
+}
+
+function syncSpeed() {
+    speed = metersPerSecond(speedInput.valueAsNumber);
+    const label = `${speedInput.value} mph`;
+    byId('wind-speed-value').value = label;
+    speedInput.setAttribute('aria-valuetext', label);
+    byId('inlet-speed').textContent = `${speed.toFixed(1)} m/s`;
+}
+
 function syncStreamlines() {
     const count = number.format(countInput.valueAsNumber);
     byId('streamline-value').value = count;
@@ -256,8 +279,9 @@ function showResults(results) {
     panel.setAttribute('aria-busy', 'true');
     byId('max-velocity').textContent = results?.maxVelocity.toFixed(1) ?? '—';
     byId('drag-coefficient').textContent = results?.dragCoefficient?.toFixed(3) ?? '—';
-    byId('reynolds-number').textContent = results?.reynoldsNumber.toExponential(1) ?? '—';
-    byId('stagnation-pressure').textContent = results?.stagnationPressure.toFixed(0) ?? '—';
+    byId('reynolds-number').textContent = results?.reynoldsNumber === 0 ? '0' : results?.reynoldsNumber.toExponential(1) ?? '—';
+    const pressure = results?.stagnationPressure;
+    byId('stagnation-pressure').textContent = pressure?.toFixed(pressure > 0 && pressure < 1 ? 2 : 0) ?? '—';
     byId('frontal-area').textContent = results
         ? `Frontal area ${results.area.toPrecision(3)} m² · Estimated drag ${Number(results.dragForce.toPrecision(3))} N` : '';
     byId('drag-components').textContent = results
@@ -293,7 +317,7 @@ function setMesh(next, sample) {
     byId('load-sample').hidden = sample;
     view?.setMesh(mesh);
     resetView();
-    requestFlow(true);
+    requestFlow({ rebuild: true });
 }
 
 function fileStatus(text = '') {
@@ -342,6 +366,7 @@ function setMode(next) {
     byId('wind-mode').setAttribute('aria-pressed', String(tunnel));
     byId('model-mode').setAttribute('aria-pressed', String(!tunnel));
     byId('flow-panel').hidden = !tunnel;
+    speedInput.parentElement.hidden = !tunnel;
     byId('flow-results').hidden = !tunnel;
     byId('flow-disclosure').hidden = !tunnel;
     updateState();
@@ -456,7 +481,7 @@ for (const [axis, input] of rotationInputs.entries()) {
         angles[axis] = value;
         syncRotation(axis, control === input);
         rotation = modelRotation(...angles);
-        requestFlow(true, true);
+        requestFlow({ rebuild: true, debounce: true });
     }
     input.addEventListener('input', () => setAngle(input));
     slider.addEventListener('input', () => setAngle(slider));
@@ -464,14 +489,18 @@ for (const [axis, input] of rotationInputs.entries()) {
 }
 byId('reset-rotation').addEventListener('click', () => {
     resetRotation();
-    requestFlow(true);
+    requestFlow({ rebuild: true });
 });
 byId('reset-view').addEventListener('click', resetView);
 byId('wind-mode').addEventListener('click', () => setMode(true));
 byId('model-mode').addEventListener('click', () => setMode(false));
 for (const control of [roadToggle, turbulenceToggle]) {
-    control.addEventListener('change', () => requestFlow(true));
+    control.addEventListener('change', () => requestFlow({ rebuild: true }));
 }
+speedInput.addEventListener('input', () => {
+    syncSpeed();
+    requestFlow({ speedChanged: true, debounce: speed > 0 });
+});
 countInput.addEventListener('input', () => {
     syncStreamlines();
     requestFlow();
@@ -498,7 +527,9 @@ new IntersectionObserver(([entry]) => {
     scheduleDraw();
 }).observe(canvas);
 
-byId('inlet-speed').textContent = `${AIR.mph} mph (${AIR.speed.toFixed(1)} m/s)`;
+stackedLayout.addEventListener('change', placeSpeedControl);
+placeSpeedControl();
+syncSpeed();
 countInput.min = String(STREAMLINES.min);
 countInput.max = String(STREAMLINES.max);
 countInput.value = String(STREAMLINES.initial);

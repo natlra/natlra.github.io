@@ -3,8 +3,8 @@ import { inletSeeds } from './wind-tunnel-seeds.js?v=1';
 export const STREAMLINES = { min: 10, max: 4096, initial: 4096 };
 export const TUNNEL = { length: 4.48, radius: 1.96 };
 // Relative wind in standard sea-level air at 15 °C. Keep full precision in SI.
-const mph = 65;
-export const AIR = { mph, speed: mph * 0.44704, density: 1.225, dynamicViscosity: 1.789e-5 };
+export const AIR = { density: 1.225, dynamicViscosity: 1.789e-5 };
+export const metersPerSecond = mph => mph * 0.44704;
 
 // Extend the side and top boundaries beyond the visible test section to
 // reduce confinement. The physical floor stays at the rendered road.
@@ -289,7 +289,7 @@ export function buildField(positions, rotation, yOffset, metersPerUnit, referenc
     const { rolling, road = false, turbulence = true } = options;
     if (rolling) wheelVelocities(walls, positions, yOffset, rolling);
     return { solid, ax, ay, az, opening, neighbors, invCount, active: active.subarray(0, fluidCount), walls,
-        silhouette, road, turbulence,
+        silhouette, road, turbulence, speed: options.speed ?? metersPerSecond(65),
         area: projected * metersPerUnit ** 2, cellMeters: cell * metersPerUnit, referenceLength };
 }
 
@@ -554,7 +554,7 @@ function mixMomentum(field, u, v, w, un, vn, wn, eddy, dt, refresh) {
 }
 
 function solveFlow(field, progress, preview) {
-    const { active, neighbors, walls, cellMeters, referenceLength, area } = field;
+    const { active, neighbors, walls, cellMeters, referenceLength, area, speed } = field;
     let u = new Float32Array(cells), v = new Float32Array(cells), w = new Float32Array(cells);
     let uNext = new Float32Array(cells), vNext = new Float32Array(cells), wNext = new Float32Array(cells);
     const pressure = new Float32Array(cells), divergence = new Float32Array(cells);
@@ -568,7 +568,7 @@ function solveFlow(field, progress, preview) {
     project(field, u, v, w, divergence, pressure, 160);
     progress?.(10);
     pressure.fill(0);
-    const nu = AIR.dynamicViscosity / (AIR.density * AIR.speed * cellMeters);
+    const nu = AIR.dynamicViscosity / (AIR.density * speed * cellMeters);
     const dt = Math.min(.95, .06 / nu);
     const diffusion = dt * nu;
     const steps = 112, averageSteps = 16;
@@ -646,14 +646,14 @@ function solveFlow(field, progress, preview) {
         if (field.solid[i]) continue;
         peakSquared = Math.max(peakSquared, axial[i] ** 2 + vertical[i] ** 2 + lateral[i] ** 2);
     }
-    const dynamicPressure = .5 * AIR.density * AIR.speed ** 2;
-    const forceScale = AIR.density * AIR.speed ** 2 * cellMeters ** 2;
+    const dynamicPressure = .5 * AIR.density * speed ** 2;
+    const forceScale = 2 * dynamicPressure * cellMeters ** 2;
     const pressureDrag = normal * forceScale, frictionDrag = shear * forceScale;
     const force = pressureDrag + frictionDrag;
     const results = {
-        maxVelocity: AIR.speed * Math.sqrt(peakSquared),
+        maxVelocity: speed * Math.sqrt(peakSquared),
         dragCoefficient: area > 0 ? force / (dynamicPressure * area) : null,
-        reynoldsNumber: AIR.density * AIR.speed * referenceLength / AIR.dynamicViscosity,
+        reynoldsNumber: AIR.density * speed * referenceLength / AIR.dynamicViscosity,
         stagnationPressure: dynamicPressure, // inlet total pressure relative to inlet static
         referenceLength, area, dragForce: force, pressureDrag, frictionDrag
     };
@@ -718,6 +718,14 @@ function flowAt(solution, x, y, z, vector) {
 }
 
 export function traceStreamlines(field, count = STREAMLINES.initial, progress, preview) {
+    // At rest, neither the normalized solver nor Cd = drag / (q A) is defined.
+    if (field.speed === 0) {
+        return {
+            ranges: [], points: new Float32Array(), pressure: new Float32Array(), inlets: new Float32Array(),
+            results: { maxVelocity: 0, dragCoefficient: null, reynoldsNumber: 0, stagnationPressure: 0,
+                referenceLength: field.referenceLength, area: field.area, dragForce: 0, pressureDrag: 0, frictionDrag: 0 }
+        };
+    }
     // Streamline count only changes the visualization, never the solution.
     field.solution ??= solveFlow(field, progress, preview && (initial => preview(tracePaths(field, initial, count))));
     return tracePaths(field, field.solution, count);

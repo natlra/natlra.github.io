@@ -7,13 +7,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Open STL and 3MF models and explore airflow around them in an interactive wind tunnel.">
     <title>3D Model Viewer | Wind Tunnel</title>
-    <link rel="stylesheet" href="portfolio-base.css">
+    <link rel="stylesheet" href="portfolio-base.css?v=2">
     <script src="simulation-navigation.js?v=2" defer></script>
     <link rel="stylesheet" href="toolkit.css?v=4">
-    <link rel="stylesheet" href="wind-tunnel.css?v=8">
-    <script type="module" src="wind-tunnel.js?v=11"></script>
+    <link rel="stylesheet" href="wind-tunnel.css?v=9">
+    <script type="module" src="wind-tunnel.js?v=12"></script>
 </head>
 <body class="simulation-page">
+    <div class="simulation-content">
     <main class="tunnel-page">
         <header class="tunnel-heading">
             <nav class="simulation-navigation" aria-label="Simulations and tools" data-simulation="wind"></nav>
@@ -58,33 +59,33 @@
                     </div>
                 </div>
                 <div id="flow-disclosure">
-                    <p class="tunnel-disclosure">The browser solver estimates airflow and drag on a coarse 3D grid. Colors compare local pressure with the average at each cross-section.</p>
+                    <p class="tunnel-disclosure">Colors show how local pressure differs from the average at each cross-section.</p>
                     <details class="tunnel-method">
-                        <summary>Calculation details and references</summary>
+                        <summary>Calculations and references</summary>
                         <div class="tunnel-calculations">
                             <section>
-                                <h3>Airflow at 65 mph</h3>
-                                <p>With the G35 facing the wind, air slows at the nose and pressure rises. Air speeds up over the roof, where pressure drops. The lower pressure in the wake behind the car contributes to drag.</p>
-                                <p>The inlet speed U is 29.0576 m/s. At 15 °C and sea level, air density ρ is 1.225 kg/m³ and dynamic viscosity μ is 1.789 × 10⁻⁵ Pa·s.</p>
-                                <p><strong>Max local velocity</strong> is the highest speed in the air cells available to the streamlines. The solver averages velocity vectors over the last 16 of 112 steps to let the wake develop.</p>
-                                <p><strong>Stagnation pressure rise</strong> is the pressure gained by bringing the incoming air to rest without losses. At this speed, q = ½ρU² ≈ 517 Pa above inlet static pressure.</p>
+                                <h3>Flow conditions</h3>
+                                <p class="tunnel-equations">Re = ρUL/μ <span>Δp₀ = q = ½ρU²</span></p>
+                                <p>I used inlet speed U and model length L to calculate the Reynolds number. The inlet dynamic pressure q gives the ideal stagnation pressure rise.</p>
+                                <p>Air at 15 °C · ρ = 1.225 kg/m³ · μ = 1.789 × 10⁻⁵ Pa·s</p>
+                                <p id="model-scale"></p>
                             </section>
                             <section>
-                                <h3>Model and drag</h3>
-                                <p id="model-scale"></p>
+                                <h3>Drag estimate</h3>
+                                <p class="tunnel-equations">C<sub>d</sub> = F<sub>D</sub>/(qA)</p>
+                                <p>I summed pressure and skin friction forces along the flow to estimate drag F<sub>D</sub>. Frontal area A comes from the model’s projected silhouette. At rest, C<sub>d</sub> is undefined.</p>
                                 <p id="frontal-area"></p>
                                 <p id="drag-components"></p>
-                                <p><strong>Reynolds number</strong> compares inertia with viscosity. Re = ρUL/μ uses the model’s longest original dimension L, which stays fixed as you rotate it.</p>
-                                <p><strong>Drag coefficient</strong> is Cd = F<sub>D</sub> / (qA). The solver adds pressure and skin friction forces along the wind to estimate drag F<sub>D</sub>. It measures frontal area A from the rotated mesh’s silhouette on a separate 1,024-pixel grid.</p>
-                                <p><strong>Accuracy.</strong> The 97 × 48 × 64 grid extends beyond the visible sides and roof to reduce the influence of the tunnel walls. It approximates underbody gaps, tire contact and the wake. Use Cd for comparisons. Published drag values never enter the calculation.</p>
                             </section>
                         </div>
                         <div class="tunnel-sources">
-                            <p><strong>Rolling road.</strong> In the G35’s starting orientation, the belt moves with the incoming air. Each wheel turns at ω = U/r using its measured radius. The solver applies tangential surface speeds to a fixed wheel shape. The animation slows the road, wheels and tracers together. Turning this off holds the wheels still and lets air slide along the floor without friction.</p>
-                            <p><strong>Turbulence.</strong> The <a href="https://doi.org/10.1063/1.1785131" target="_blank" rel="noopener noreferrer">Vreman model</a> uses local velocity gradients to estimate mixing below the grid scale. This coarse simulation cannot resolve individual turbulent eddies around the spokes.</p>
-                            <p>Hucho and Sovran, <a href="https://doi.org/10.1146/annurev.fl.25.010193.002413" target="_blank" rel="noopener noreferrer"><cite>Aerodynamics of Road Vehicles</cite></a> (1993), explain pressure and friction drag in §4.1 and how tunnel size and wheel motion affect results in §5.3.</p>
-                            <p>The solver uses <a href="https://www.cs.ubc.ca/~rbridson/docs/batty-siggraph2007-variationalcoupling.pdf#page=4" target="_blank" rel="noopener noreferrer">fluid volume weights</a> to represent curved surfaces and balances the airflow through each cross-section.</p>
-                            <p>OpenFOAM’s <a href="https://doc.openfoam.com/2312/tools/post-processing/function-objects/forces/forceCoeffs/" target="_blank" rel="noopener noreferrer">force coefficients</a> and <a href="https://doc.openfoam.com/2312/tools/post-processing/function-objects/field/pressure/" target="_blank" rel="noopener noreferrer">pressure</a> documentation provide the reference definitions. A separate solver runs in this browser.</p>
+                            <p>The browser solver averages the last 16 steps on a 97 × 48 × 64 grid. Peak velocity and drag are estimates for comparing configurations. With the rolling road enabled, the belt moves at U and the wheels turn at ω = U/r.</p>
+                            <h3>References</h3>
+                            <ul>
+                                <li>Hucho &amp; Sovran (1993), <a href="https://doi.org/10.1146/annurev.fl.25.010193.002413" target="_blank" rel="noopener noreferrer"><cite>Aerodynamics of Road Vehicles</cite></a>, §§4.1 and 5.3.</li>
+                                <li><a href="https://doi.org/10.1063/1.1785131" target="_blank" rel="noopener noreferrer">Vreman (2004)</a> on turbulent mixing and <a href="https://www.cs.ubc.ca/~rbridson/docs/batty-siggraph2007-variationalcoupling.pdf#page=4" target="_blank" rel="noopener noreferrer">Batty, Bertails &amp; Bridson (2007)</a> on solid–fluid coupling.</li>
+                                <li>OpenFOAM definitions for <a href="https://doc.openfoam.com/2312/tools/post-processing/function-objects/forces/forceCoeffs/" target="_blank" rel="noopener noreferrer">force coefficients</a> and <a href="https://doc.openfoam.com/2312/tools/post-processing/function-objects/field/pressure/" target="_blank" rel="noopener noreferrer">pressure</a>.</li>
+                            </ul>
                         </div>
                     </details>
                 </div>
@@ -97,12 +98,17 @@
                         <button id="pause-flow" type="button">Pause flow</button>
                     </div>
                     <div class="tunnel-slider">
+                        <label for="wind-speed">Wind speed</label>
+                        <output id="wind-speed-value" for="wind-speed" aria-live="off">65 mph</output>
+                        <input id="wind-speed" type="range" min="0" max="100" step="1" value="65" autocomplete="off">
+                        <div class="tunnel-scale" aria-hidden="true"><span>0 mph</span><span>100 mph</span></div>
+                    </div>
+                    <div class="tunnel-slider">
                         <label for="streamline-count">Streamlines</label>
                         <output id="streamline-value" for="streamline-count" aria-live="off"></output>
                         <input id="streamline-count" type="range" step="1" autocomplete="off">
                         <div class="tunnel-scale" aria-hidden="true"><span id="streamline-min"></span><span id="streamline-max"></span></div>
                     </div>
-                    <p class="tunnel-note">About two thirds of the tracers start in line with the model’s silhouette. Air enters uniformly across the tunnel.</p>
                     <div class="flow-switches">
                         <div id="road-options" hidden>
                             <label><input type="checkbox" id="rolling-road" checked autocomplete="off" aria-describedby="road-state"> Moving road and wheels</label>
@@ -110,8 +116,8 @@
                         </div>
                         <label><input type="checkbox" id="turbulence" checked autocomplete="off"> Turbulence model</label>
                     </div>
-                    <p class="tunnel-conditions"><strong id="inlet-speed"></strong> · Air at 15 °C</p>
-                    <p class="tunnel-note">This is the wind a car meets at 65 mph in still air. A 10 mph headwind would raise the relative speed to 75 mph and increase drag by about 33% if Cd and frontal area stayed the same.</p>
+                    <p class="tunnel-conditions">Inlet <strong id="inlet-speed"></strong> · Air at 15 °C</p>
+                    <p class="tunnel-note">In still air, the wind speed here equals the car’s road speed.</p>
                 </section>
 
                 <section class="tunnel-panel" aria-labelledby="model-heading">
@@ -154,6 +160,7 @@
         </div>
         <noscript><p>Enable JavaScript to open models and run the wind tunnel.</p></noscript>
     </main>
+    </div>
     <footer class="simulation-footer tunnel-footer"><a class="simulation-home" href="index.html">Back to Home</a></footer>
 </body>
 </html>
